@@ -77,6 +77,7 @@ For each `load_package(<name> <min> <max>)` call, the loader runs:
 8. **IntelliSense**: write the include directories of all loaded packages to `.vscode/c_cpp_properties.json`
 
 > The picker is currently implemented with Windows PowerShell. Other platforms skip the dialog and treat it as a cancellation.
+> The dialog is owned by an invisible topmost helper window, so it opens in front of the editor; that helper also provides the taskbar button, so the picker can be found and brought back from the taskbar.
 
 ## Version constraints
 

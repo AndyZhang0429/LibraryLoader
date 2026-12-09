@@ -1,8 +1,12 @@
-﻿#requires -Version 5.1
+#requires -Version 5.1
 <#
     Called by LibraryLoader's ask_package_path():
     shows a folder picker so the user can choose the install root of a package
     that could not be found.
+
+    The picker is owned by an invisible topmost helper window: it keeps the
+    dialog in front of the editor instead of behind other windows, and its
+    taskbar button (named after the package) makes the picker easy to find.
 
     Writes JSON to -ResultFile:
         { "path": "<selected directory>" }
@@ -17,11 +21,26 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $selected = ''
+$owner = $null
 
 try {
     Add-Type -AssemblyName System.Windows.Forms
     Add-Type -AssemblyName System.Drawing
     [System.Windows.Forms.Application]::EnableVisualStyles()
+
+    # The owner window is only an intermediary: 1x1, moved off-screen, never seen,
+    # but it owns the dialog (so the dialog stays in front) and carries the
+    # taskbar button, which is how the user finds the picker again.
+    $owner = New-Object System.Windows.Forms.Form
+    $owner.Text = "LibraryLoader - $Package"
+    $owner.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
+    $owner.ShowInTaskbar = $true
+    $owner.StartPosition = [System.Windows.Forms.FormStartPosition]::Manual
+    $owner.Location = New-Object System.Drawing.Point(-32000, -32000)
+    $owner.Size = New-Object System.Drawing.Size(1, 1)
+    $owner.TopMost = $true
+    $owner.Show()
+    [System.Windows.Forms.Application]::DoEvents()
 
     $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
     $dialog.ShowNewFolderButton = $false
@@ -32,7 +51,7 @@ try {
     }
 
     while ($true) {
-        $answer = $dialog.ShowDialog()
+        $answer = $dialog.ShowDialog($owner)
         if ($answer -ne [System.Windows.Forms.DialogResult]::OK) {
             break
         }
@@ -47,9 +66,9 @@ try {
         if ($Probe) {
             $probePath = Join-Path $path $Probe
             if (-not (Test-Path -LiteralPath $probePath)) {
-                $text = "Could not find $Probe in the selected directory.`nUse it anyway?"
                 $choice = [System.Windows.Forms.MessageBox]::Show(
-                    $text,
+                    $owner,
+                    "Could not find $Probe in the selected directory.`nUse it anyway?",
                     'LibraryLoader',
                     [System.Windows.Forms.MessageBoxButtons]::YesNo,
                     [System.Windows.Forms.MessageBoxIcon]::Warning)
@@ -69,6 +88,11 @@ catch {
     Write-Warning $_.Exception.Message
 }
 finally {
+    if ($null -ne $owner) {
+        $owner.Close()
+        $owner.Dispose()
+    }
+
     $json = ConvertTo-Json -InputObject ([pscustomobject]@{ path = $selected }) -Depth 3
     $utf8 = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText($ResultFile, $json, $utf8)
