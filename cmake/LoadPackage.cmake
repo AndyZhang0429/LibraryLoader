@@ -20,6 +20,11 @@ if(NOT COMMAND ask_package_path)
     include("${CMAKE_CURRENT_LIST_DIR}/PackageConfig.cmake")
 endif()
 
+# Package dependencies (PKG_DEPENDS) are resolved by a preprocessed graph.
+if(NOT COMMAND _loader_depgraph_ensure)
+    include("${CMAKE_CURRENT_LIST_DIR}/DependencyGraph.cmake")
+endif()
+
 # VS Code IntelliSense is generated automatically after loading (internal module).
 if(NOT COMMAND _loader_generate_intellisense)
     include("${CMAKE_CURRENT_LIST_DIR}/Intellisense.cmake")
@@ -31,6 +36,20 @@ if(NOT DEFINED GITHUB_MIRROR)
     set(GITHUB_MIRROR "https://fastgit.cc/" CACHE STRING
         "Prefix mirror for GitHub downloads (empty to use the original URLs)")
 endif()
+
+# Load the prerequisites a package declares with PKG_DEPENDS, in the order the
+# preprocessed dependency graph provides (transitive, dependencies first).
+function(_loader_load_prerequisites name)
+    _loader_depgraph_prereqs("${name}" _prerequisites)
+    foreach(_prerequisite IN LISTS _prerequisites)
+        get_property(_loaded GLOBAL PROPERTY LOADER_LOADED_PACKAGES)
+        if("${_prerequisite}" IN_LIST _loaded)
+            continue()
+        endif()
+        message(STATUS "load_package(${name}): loading dependency ${_prerequisite}")
+        load_package("${_prerequisite}" NONE NONE)
+    endforeach()
+endfunction()
 
 # Detect Windows removable/network drives. They are extremely slow for many
 # small files, which matters when extracting package archives.
@@ -454,6 +473,7 @@ function(download_package name)
     set(PKG_COPY "")
     set(PKG_TARGETS "")
     set(PKG_FIND_VARS "")
+    set(PKG_DEPENDS "")
     set(PKG_BUILD_SYSTEM "")
     set(PKG_CMAKE_ARGS "")
     set(PKG_OPENSSL_TARGET "")
@@ -472,6 +492,9 @@ function(download_package name)
     if(EXISTS "${_recipe_dir}/${_platform}.cmake")
         include("${_recipe_dir}/${_platform}.cmake")
     endif()
+
+    # Prerequisites first: a download/build may need their headers and libraries.
+    _loader_load_prerequisites("${name}")
 
     if(EXISTS "${PKG_PREFIX}/.ready")
         message(STATUS "download_package(${name}): already installed at ${PKG_PREFIX}")
@@ -655,6 +678,7 @@ function(_loader_load_one name min_version max_version)
     set(PKG_COPY "")
     set(PKG_TARGETS "")
     set(PKG_FIND_VARS "")
+    set(PKG_DEPENDS "")
     set(PKG_BUILD_SYSTEM "")
     set(PKG_CMAKE_ARGS "")
     set(PKG_OPENSSL_TARGET "")
@@ -676,6 +700,10 @@ function(_loader_load_one name min_version max_version)
     if(EXISTS "${_recipe_dir}/${_platform}.cmake")
         include("${_recipe_dir}/${_platform}.cmake")
     endif()
+
+    # Load prerequisites first: their imported targets must exist before this
+    # package is declared, and a download/build may need them.
+    _loader_load_prerequisites("${name}")
 
     # 1) Check whether it is already downloaded / available.
     _loader_package_state("${name}" _state)

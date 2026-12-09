@@ -8,6 +8,7 @@ A reusable CMake third-party library loader: **one `include`, then load and link
 - Shows a directory picker when nothing is found; if the picker is canceled, it downloads automatically when possible or fails with a clear error
 - Stores choices and settings in `library-loader.json` and reuses them on the next configure
 - Supports source builds (OpenSSL's `Configure`, plain CMake projects, Boost via `b2`) and prebuilt archives
+- Package dependencies (`PKG_DEPENDS`) resolved by a directed graph; prerequisites are preprocessed and cached
 - GitHub download mirror plus optional aria2c acceleration, falling back to the original URL
 - Skips download/build when the `.ready` cache exists; delete the cache directory to reinstall
 - MinGW links libgcc/libstdc++ statically by default; package DLLs can be deployed next to the executable
@@ -60,15 +61,16 @@ With a multi-config generator (for example Visual Studio), the executable is wri
 
 For each `load_package(<name> <min> <max>)` call, the loader runs:
 
-1. **Already downloaded**: `<PACKAGE_CACHE_DIR>/<name>-<toolchain>/.ready` exists -> import it directly
-2. **JSON table**: a `local` path is stored in `library-loader.json` -> use it
-3. **Auto-discovery**: scan vcpkg, MSYS2, `CMAKE_PREFIX_PATH`, `CONDA_PREFIX` and recipe-specific directories
-4. **Directory picker**: still not found -> show a folder picker
-5. **Picker canceled (returns 0)**:
+1. **Prerequisites**: load every package listed by `PKG_DEPENDS` (transitive, from the preprocessed graph)
+2. **Already downloaded**: `<PACKAGE_CACHE_DIR>/<name>-<toolchain>/.ready` exists -> import it directly
+3. **JSON table**: a `local` path is stored in `library-loader.json` -> use it
+4. **Auto-discovery**: scan vcpkg, MSYS2, `CMAKE_PREFIX_PATH`, `CONDA_PREFIX` and recipe-specific directories
+5. **Directory picker**: still not found -> show a folder picker
+6. **Picker canceled (returns 0)**:
    - the recipe has a download source (`PKG_URLS`, or `PKG_AUTO_DOWNLOAD ON`) -> download and build
    - there is no download source (Vulkan, Qt, ...) -> fail and show how to set the path in JSON
-6. **Version check**: the selected install must satisfy the requested `[min, max]` range
-7. **IntelliSense**: once all packages are loaded, write the include directories to `.vscode/c_cpp_properties.json`
+7. **Version check**: the selected install must satisfy the requested `[min, max]` range
+8. **IntelliSense**: write the include directories of all loaded packages to `.vscode/c_cpp_properties.json`
 
 > The picker is currently implemented with Windows PowerShell. Other platforms skip the dialog and treat it as a cancellation.
 
@@ -81,6 +83,35 @@ For each `load_package(<name> <min> <max>)` call, the loader runs:
 - For local installs the version is read from the installed headers where possible (OpenSSL, Boost, zlib, nghttp2, zstd, Vulkan); local brotli installs cannot be version-checked, so bounds cause an error
 - When the selected install is out of range, configuration fails; adjust the range or select another install
 - `NONE NONE` disables verification
+
+## Package dependencies
+
+A recipe declares the packages it needs with `PKG_DEPENDS`:
+
+```cmake
+set(PKG_DEPENDS "openssl;zlib")   # loaded before this package is declared
+```
+
+The loader reads every recipe it can see, builds a directed graph, rejects cycles
+and preprocesses the transitive prerequisites of every package into a topological
+order. Loading a package loads its prerequisites first, each with
+`load_package(<name> NONE NONE)` (dependency edges carry no version range), and
+only then resolves, downloads and declares the package itself. The imported
+targets of a prerequisite are therefore available to `pkg_<name>_declare()` and to
+a source build.
+
+The graph is cached in `<build>/_loader/dependency-graph.cmake` and reused by later
+configure runs; the cache key covers the SHA1 of every recipe file, the recipe
+directories, the package platform and the cache format version, so editing,
+adding or removing a recipe rebuilds it once. Recipes are executed once when the
+graph is rebuilt (their top-level code only), so keep recipes declarative.
+
+A cycle fails configuration with the offending path, for example
+`dependency cycle detected: a -> b -> a`. A dependency without a recipe fails with
+the known package list.
+
+`package_dependencies(<name> <out_var>)` returns the preprocessed prerequisites of
+a package (transitive, in load order, excluding the package itself).
 
 ## Build progress
 
@@ -169,6 +200,7 @@ LibraryLoader/
 ├─ cmake/
 │  ├─ LibraryLoader.cmake      # single entry point: submodules, toolchain, static runtime
 │  ├─ PackageConfig.cmake      # JSON config, auto-discovery, ask_package_path()
+│  ├─ DependencyGraph.cmake    # PKG_DEPENDS graph, preprocessed prerequisites (cached)
 │  ├─ LoadPackage.cmake        # load_package / link_packages / copy_package_dlls
 │  ├─ Intellisense.cmake       # automatic IntelliSense generation (internal)
 │  ├─ StaticRuntime.cmake      # static_runtime()
@@ -186,12 +218,20 @@ LibraryLoader/
 ### `load_package(<name> <min_version|NONE> <max_version|NONE>)`
 
 Loads one package. The call requires exactly three arguments; both bounds are inclusive and `NONE` disables a bound.
-It checks the cache, then the JSON table, then auto-discovery, then the picker; after a canceled picker it downloads or fails. The selected install is then validated against the version range.
+It loads the prerequisites declared by the recipe first (see [Package dependencies](#package-dependencies)), then checks the cache, then the JSON table, then auto-discovery, then the picker; after a canceled picker it downloads or fails. The selected install is then validated against the version range.
 
 ```cmake
 load_package(openssl 3.0 NONE)
 load_package(zlib 1.2.11 1.3)
 load_package(vulkan NONE NONE)      # no version check
+```
+
+### `package_dependencies(<name> <out_var>)`
+
+Sets `out_var` to the preprocessed prerequisites of `name`: transitive, in load order, excluding `name` itself. The dependency graph is built and cached on first use.
+
+```cmake
+package_dependencies(curl _deps)    # e.g. openssl;zlib;zstd
 ```
 
 ### `ask_package_path(<name> <out_ok> <out_path>)`
@@ -208,7 +248,7 @@ endif()
 
 ### `download_package(<name>)`
 
-Downloads, builds and installs a package (prebuilt archive or source build). Returns immediately when the `.ready` cache exists. `load_package()` calls it when the picker returns 0 and the package has a download source.
+Downloads, builds and installs a package (prebuilt archive or source build). Returns immediately when the `.ready` cache exists. `load_package()` calls it when the picker returns 0 and the package has a download source. Prerequisites declared by the recipe are loaded first.
 
 ### `link_packages(<target> [PRIVATE|PUBLIC|INTERFACE] <name>...)`
 
@@ -281,6 +321,7 @@ Each package lives in `cmake/packages/<name>/package.cmake` and may declare:
 | `PKG_AUTO_DOWNLOAD` | Overrides the default "can download" decision (which is based on `PKG_URLS`) |
 | `PKG_VERSION` | Version provided by the recipe (used for cached/downloaded packages) |
 | `PKG_TARGETS` | Imported targets provided by the package, used by `link_packages()` |
+| `PKG_DEPENDS` | Packages loaded before this one (semicolon-separated names, no version range); resolved by the dependency graph |
 | `PKG_DOWNLOAD_TIMEOUT` | Download timeout in seconds, default 300 |
 | `PKG_METHOD` | Explicit install method (usually unnecessary; inferred from the recipe) |
 

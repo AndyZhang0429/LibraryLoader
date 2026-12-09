@@ -10,12 +10,14 @@
 #   apply_warnings(<target>)                  common compiler warnings
 #   install_layout(<target> [files...])       install layout
 #   ask_package_path(<name> <ok> <path>)      ask for a package path (1/0; 0 = canceled)
+#   package_dependencies(<name> <out>)        prerequisites of a package, in load order
 #   download_package(<name>)                  download and install a package
 #
 # Resolution flow (inside load_package):
-#   already downloaded -> JSON table -> probe local installs -> show picker ->
-#   if the picker returns 0: auto-download when possible, otherwise fail.
-#   After all packages are loaded, .vscode/c_cpp_properties.json is updated.
+#   prerequisites (PKG_DEPENDS) -> already downloaded -> JSON table -> probe local
+#   installs -> show picker -> if the picker returns 0: auto-download when
+#   possible, otherwise fail.
+#   After each package, .vscode/c_cpp_properties.json is updated.
 #
 # This file includes the submodules and enables the static runtime as configured.
 # Package recipes live in cmake/packages/<name>/, install methods in cmake/methods/.
