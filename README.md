@@ -1,0 +1,355 @@
+# LibraryLoader
+
+A reusable CMake third-party library loader: **one `include`, then load and link packages by name**. Downloading, building and caching are handled by the library.
+
+- Works on Linux / macOS / Windows (MinGW, MSVC, Cygwin)
+- Detects the toolchain automatically (`mingw` / `msvc` / `native`) and isolates the cache per toolchain
+- Probes libraries already installed on the machine (vcpkg / MSYS2 / `CMAKE_PREFIX_PATH` / package-specific directories)
+- Shows a directory picker when nothing is found; if the picker is canceled, it downloads automatically when possible or fails with a clear error
+- Stores choices and settings in `library-loader.json` and reuses them on the next configure
+- Supports source builds (OpenSSL's `Configure`, plain CMake projects, Boost via `b2`) and prebuilt archives
+- GitHub download mirror plus optional aria2c acceleration, falling back to the original URL
+- Skips download/build when the `.ready` cache exists; delete the cache directory to reinstall
+- MinGW links libgcc/libstdc++ statically by default; package DLLs can be deployed next to the executable
+
+## Quick start
+
+```cmake
+cmake_minimum_required(VERSION 3.20)
+project(demo LANGUAGES C CXX)
+
+# Single entry point (point this at your own LibraryLoader/cmake copy;
+# keep it after project())
+include("${CMAKE_CURRENT_SOURCE_DIR}/vendor/LibraryLoader/cmake/LibraryLoader.cmake")
+
+# Load dependencies: one call per package, inclusive version range,
+# NONE disables a bound
+load_package(openssl 3.0 NONE)
+load_package(zlib 1.2.11 NONE)
+load_package(brotli NONE NONE)   # no configure-time version to check
+load_package(zstd 1.5 2.0)
+load_package(nghttp2 1.50 NONE)
+load_package(boost 1.80 NONE)
+
+add_executable(demo main.cpp)
+
+# Link by package name instead of remembering
+# OpenSSL::SSL / ZLIB::ZLIB / brotli::dec / zstd::libzstd ...
+link_packages(demo PRIVATE openssl zlib brotli zstd nghttp2 boost)
+
+copy_package_dlls(demo)   # copy package DLLs next to the executable
+apply_warnings(demo)      # common compiler warnings
+install_layout(demo)      # install the executable and DLLs with cmake --install
+```
+
+## Demo project
+
+This repository itself is a runnable demo (the root `CMakeLists.txt` loads each package with a version range and builds `example/main.cpp`):
+
+```bash
+cmake -S . -B build -G "MinGW Makefiles"
+cmake --build build
+./build/loader_demo.exe
+```
+
+The first configure downloads and builds six packages, which takes a while. `vulkan` uses the locally installed SDK: it has no download source, so the SDK must be present (`VULKAN_SDK`) or selected in the picker.
+
+With a multi-config generator (for example Visual Studio), the executable is written to `build/<Config>/loader_demo.exe`.
+
+## Resolution flow
+
+For each `load_package(<name> <min> <max>)` call, the loader runs:
+
+1. **Already downloaded**: `<PACKAGE_CACHE_DIR>/<name>-<toolchain>/.ready` exists -> import it directly
+2. **JSON table**: a `local` path is stored in `library-loader.json` -> use it
+3. **Auto-discovery**: scan vcpkg, MSYS2, `CMAKE_PREFIX_PATH`, `CONDA_PREFIX` and recipe-specific directories
+4. **Directory picker**: still not found -> show a folder picker
+5. **Picker canceled (returns 0)**:
+   - the recipe has a download source (`PKG_URLS`, or `PKG_AUTO_DOWNLOAD ON`) -> download and build
+   - there is no download source (Vulkan, Qt, ...) -> fail and show how to set the path in JSON
+6. **Version check**: the selected install must satisfy the requested `[min, max]` range
+7. **IntelliSense**: once all packages are loaded, write the include directories to `.vscode/c_cpp_properties.json`
+
+> The picker is currently implemented with Windows PowerShell. Other platforms skip the dialog and treat it as a cancellation.
+
+## Version constraints
+
+`load_package(<name> <min_version|NONE> <max_version|NONE>)` takes exactly three arguments. Both bounds are inclusive, and `NONE` disables that bound.
+
+- Versions are compared as dotted numeric versions (`VERSION_LESS` / `VERSION_GREATER`)
+- For cached or downloaded packages the recipe version (`PKG_VERSION`) is used, unless the imported headers report a different version
+- For local installs the version is read from the installed headers where possible (OpenSSL, Boost, zlib, nghttp2, zstd, Vulkan); local brotli installs cannot be version-checked, so bounds cause an error
+- When the selected install is out of range, configuration fails; adjust the range or select another install
+- `NONE NONE` disables verification
+
+## Build progress
+
+Every stage prints a status line, including archive names, sizes and durations:
+
+```text
+-- load_package(zlib): downloading https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz
+-- load_package(zlib): downloaded 1 MB
+-- load_package(zlib): extracting zlib-1.3.1.tar.gz
+-- load_package(zlib): extracted to G:/proj/build/_pkg/zlib-mingw/extract/zlib-1.3.1 (1s)
+-- pkg_source_build(zlib): configuring with CMake
+--   source: G:/proj/build/_pkg/zlib-mingw/extract/zlib-1.3.1
+--   build : G:/proj/build/_pkg/zlib-mingw/build
+--   generator: MinGW Makefiles
+-- pkg_source_build(zlib): configured in 3s
+-- pkg_source_build(zlib): compiling (this may take a while)
+-- pkg_source_build(zlib): compiled in 12s
+-- pkg_source_build(zlib): installing to G:/proj/3rdparty/zlib-mingw
+-- pkg_source_build(zlib): installed in 1s
+-- pkg_source_build(zlib): package ready at G:/proj/3rdparty/zlib-mingw
+-- download_package(zlib): installed in 17s
+-- load_package(zlib): version 1.3.1 satisfies the requested range
+-- load_package(zlib): imported targets: ZLIB::ZLIB
+-- load_package(zlib): ready (version 1.3.1)
+```
+
+Prebuilt packages additionally report the copied directories (`pkg_prebuilt(...): moving include -> include` or `copying ...`).
+Run CMake with `--log-level=VERBOSE` (CMake 3.15+) to also see extraction directories and registered DLL paths.
+
+Large source archives can set `PKG_EXTRACT_PATHS` to unpack only the required subtrees.
+
+Boost is compiled from source with `b2` (`PKG_BUILD_SYSTEM boost`): the build bootstraps `b2`,
+compiles the selected static libraries, and imports the generated Boost CMake package so that
+`Boost::<component>` targets (including dependencies) work. Bootstrap and b2 progress are printed
+directly to the configure console. The first build takes several minutes; installing Boost locally
+(MSYS2 `mingw-w64-x86_64-boost`, vcpkg, or a `BOOST_ROOT`) skips it.
+
+## Configuration file: library-loader.json
+
+Generated automatically after the first choice (project root by default; override with `-DPACKAGE_CONFIG_FILE=<file>`):
+
+```json
+{
+  "schemaVersion": 1,
+  "settings": {
+    "toolchainId": "mingw",
+    "packageCacheDir": "G:/proj/3rdparty",
+    "githubMirror": "https://fastgit.cc/",
+    "downloadProgress": true,
+    "staticRuntime": true,
+    "promptWhenMissing": true
+  },
+  "packages": {
+    "openssl": { "method": "local", "path": "C:/Program Files/OpenSSL-Win64", "foundBy": "auto" },
+    "zlib": { "method": "download" },
+    "qt": { "method": "local", "path": "C:/Qt/6.8.0/msvc2022_64", "foundBy": "user" }
+  }
+}
+```
+
+- `method`: `local` (use a local install) or `download` (fetch and build)
+- `foundBy`: `auto` (discovery), `user` (picker), `fallback` (downloaded after cancel), `config` (hand-written)
+- A setting from the file is applied only when the corresponding CMake variable is not already defined; `-D` overrides are not written back
+- To be asked again for a package, delete its entry under `packages`
+
+## VS Code IntelliSense
+
+`load_package()` generates or updates `.vscode/c_cpp_properties.json` automatically; no extra call is required. Every package named in the `load_package(...)` calls (including local SDKs such as Vulkan) ends up in `includePath`:
+
+- `${workspaceFolder}/**` and `3rdparty/**/include` (project sources and cached packages)
+- Include directories of imported targets (including local installations)
+- Directories moved out of targets by `demote_runtime_includes()` (for example MSYS2's `mingw64/include`)
+- Compiler path, C/C++ standards and `intelliSenseMode` from the current CMake toolchain
+
+The output defaults to `<project root>/.vscode/c_cpp_properties.json`; change it with
+`-DINTELLISENSE_CONFIG_FILE=<file>` and disable generation with `-DGENERATE_INTELLISENSE=OFF`.
+An existing configuration that was not generated automatically is never overwritten. The file contains absolute local paths and is ignored by `.gitignore` by default.
+
+## Directory structure
+
+```
+LibraryLoader/
+├─ CMakeLists.txt              # demo project: loads packages, builds the example
+├─ library-loader.json         # generated package paths and settings (one per project)
+├─ .vscode/c_cpp_properties.json  # generated by load_package()
+├─ cmake/
+│  ├─ LibraryLoader.cmake      # single entry point: submodules, toolchain, static runtime
+│  ├─ PackageConfig.cmake      # JSON config, auto-discovery, ask_package_path()
+│  ├─ LoadPackage.cmake        # load_package / link_packages / copy_package_dlls
+│  ├─ Intellisense.cmake       # automatic IntelliSense generation (internal)
+│  ├─ StaticRuntime.cmake      # static_runtime()
+│  ├─ CompilerWarnings.cmake   # apply_warnings()
+│  ├─ Packaging.cmake          # install_layout()
+│  ├─ dialog/select_path.ps1   # directory picker window
+│  ├─ methods/                 # prebuilt / source_build install methods
+│  └─ packages/<name>/         # package recipes and platform overrides
+└─ example/
+   └─ main.cpp                 # demo program
+```
+
+## API
+
+### `load_package(<name> <min_version|NONE> <max_version|NONE>)`
+
+Loads one package. The call requires exactly three arguments; both bounds are inclusive and `NONE` disables a bound.
+It checks the cache, then the JSON table, then auto-discovery, then the picker; after a canceled picker it downloads or fails. The selected install is then validated against the version range.
+
+```cmake
+load_package(openssl 3.0 NONE)
+load_package(zlib 1.2.11 1.3)
+load_package(vulkan NONE NONE)      # no version check
+```
+
+### `ask_package_path(<name> <out_ok> <out_path>)`
+
+Resolves a package path: first the `library-loader.json` table, then auto-discovery, then a picker.
+`out_ok` is `1` on success (`out_path` is the package root) and `0` when canceled or not found.
+
+```cmake
+ask_package_path(zlib _ok _path)
+if(NOT _ok)
+    message(FATAL_ERROR "Install zlib or specify its path manually")
+endif()
+```
+
+### `download_package(<name>)`
+
+Downloads, builds and installs a package (prebuilt archive or source build). Returns immediately when the `.ready` cache exists. `load_package()` calls it when the picker returns 0 and the package has a download source.
+
+### `link_packages(<target> [PRIVATE|PUBLIC|INTERFACE] <name>...)`
+
+Links the imported targets declared by each package to `target`; defaults to `PUBLIC`. Packages that have not been loaded yet are loaded first.
+
+```cmake
+add_executable(app main.cpp)
+link_packages(app PRIVATE openssl zlib)
+```
+
+### `copy_package_dlls(<target>)`
+
+Copies registered package DLLs to the target's output directory (POST_BUILD). A no-op when there are no DLLs.
+
+### `apply_warnings(<target>)`
+
+`/W4 /permissive- /utf-8 /EHsc` with MSVC, `-Wall -Wextra -Wpedantic` otherwise.
+
+### `static_runtime()`
+
+Links libgcc/libstdc++ statically on MinGW. Called automatically by the entry point when `STATIC_RUNTIME=ON`.
+
+### `install_layout(<target> [extra files...])`
+
+Installs the target, package DLLs and optional extra files into the install root.
+
+## Variables
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `TOOLCHAIN_ID` | auto-detected | `mingw` / `msvc` / `native`, used in cache directory names; override with `-DTOOLCHAIN_ID=` |
+| `PACKAGE_CACHE_DIR` | `<project root>/3rdparty`, or `%LOCALAPPDATA%/LibraryLoader/packages` on Windows removable/network drives | Package cache root; several projects can share one cache |
+| `PACKAGE_DIRS` | empty | Additional recipe directories (semicolon-separated), searched before `cmake/packages` |
+| `PACKAGE_CONFIG_FILE` | `<project root>/library-loader.json` | Package paths and settings |
+| `PACKAGE_PROMPT` | `ON` | Show the directory picker when a dependency is missing (set `OFF` for CI) |
+| `PACKAGE_PICKER` | `cmake/dialog/select_path.ps1` | Picker script, replaceable with a custom UI |
+| `GENERATE_INTELLISENSE` | `ON` | Generate `.vscode/c_cpp_properties.json` after loading |
+| `INTELLISENSE_CONFIG_FILE` | `<project root>/.vscode/c_cpp_properties.json` | Auto-generated IntelliSense configuration path |
+| `GITHUB_MIRROR` | `https://fastgit.cc/` | Prefix mirror for GitHub URLs; empty disables it |
+| `DOWNLOAD_PROGRESS` | `ON` | Show download progress |
+| `STATIC_RUNTIME` | `ON` | Link libgcc/libstdc++ statically on MinGW |
+| `OPENSSL_SOURCE_VERSION` | `3.5.0` | OpenSSL version used when building from source |
+| `BOOST_LIBS` | `system;filesystem;program_options;regex;thread;chrono;date_time;atomic;serialization` | Boost libraries compiled by `b2` (semicolon-separated, or `all`); the runtime link matches `STATIC_RUNTIME` |
+| `ARIA2C` | auto-detected | aria2c executable used to accelerate downloads |
+| `PERL` / `MAKE_PROGRAM` | auto-detected | Used when building OpenSSL from source |
+
+> `PACKAGE_CACHE_DIR`, `PACKAGE_DIRS`, `TOOLCHAIN_ID` and `PACKAGE_PROMPT` are best set before
+> `include(LibraryLoader.cmake)`; they can also be written to the `settings` block of `library-loader.json`.
+
+## Package recipes
+
+Built-in recipes: `openssl`, `boost`, `zlib`, `nghttp2`, `brotli`, `zstd`, `vulkan`.
+`vulkan` uses the locally installed official SDK (`VULKAN_SDK` or the picker); it has no download source, so canceling the picker fails immediately.
+
+Each package lives in `cmake/packages/<name>/package.cmake` and may declare:
+
+| Field | Description |
+| --- | --- |
+| `PKG_URLS` | Archive URLs tried in order (original URLs only; mirrors are added by the library) |
+| `PKG_BUILD_SYSTEM` | `cmake`, `openssl` or `boost`; enables a source build |
+| `PKG_CMAKE_ARGS` | Extra arguments passed to CMake |
+| `PKG_SOURCE_SUBDIR` | Subdirectory containing CMakeLists.txt (for example `build/cmake` for zstd) |
+| `PKG_COPY` | Copy map for prebuilt archives, default `include;lib;bin`, supports `src=dst` |
+| `PKG_EXTRACT_PREFIX` | Root directory inside the archive; by default a single top-level directory is stripped |
+| `PKG_EXTRACT_PATHS` | Only extract these subtrees from the archive (paths relative to the top-level directory); useful for very large source archives |
+| `PKG_FIND_VARS` | When one of these variables (or the same environment variable) is set, use the system library via `find` |
+| `PKG_SEARCH_ROOTS` | Extra roots scanned by auto-discovery (for example install locations under Program Files) |
+| `PKG_LOCATE_HEADER` | Characteristic header (relative path) used to validate a candidate root; without it the package is not auto-discovered |
+| `PKG_LOCATE_GLOBS` | Library file globs used to validate a candidate root; at least one must match |
+| `PKG_AUTO_DOWNLOAD` | Overrides the default "can download" decision (which is based on `PKG_URLS`) |
+| `PKG_VERSION` | Version provided by the recipe (used for cached/downloaded packages) |
+| `PKG_TARGETS` | Imported targets provided by the package, used by `link_packages()` |
+| `PKG_DOWNLOAD_TIMEOUT` | Download timeout in seconds, default 300 |
+| `PKG_METHOD` | Explicit install method (usually unnecessary; inferred from the recipe) |
+
+A recipe should also set `PKG_VERSION` to the version it provides. Its
+`pkg_<name>_declare()` may set `PKG_RESOLVED_VERSION` in `PARENT_SCOPE` to the version
+actually imported (for example read from a local header); `load_package()` uses that
+value for range checks and falls back to `PKG_VERSION` for cached/downloaded packages.
+
+A recipe must implement:
+
+```cmake
+function(pkg_<name>_declare)
+    if(TARGET Foo::Foo)
+        return()
+    endif()
+    # Import from ${PKG_PREFIX}, or call find_package(...)
+    add_library(Foo::Foo INTERFACE IMPORTED GLOBAL)
+endfunction()
+```
+
+Optional platform override: `cmake/packages/<name>/<platform>.cmake`, with platform being one of
+`windows-mingw`, `windows-msvc`, `windows-msys`, `darwin`, `linux`.
+
+Recipes without `PKG_URLS` and without `PKG_BUILD_SYSTEM` (such as the Vulkan SDK or Qt) cannot be downloaded: when the package is missing and the user cancels the picker, configuration fails with a message showing how to set the path.
+
+### Download method selection
+
+When `load_package()` decides to download:
+
+1. An explicit `PKG_METHOD` from the recipe -> use it
+2. `PKG_BUILD_SYSTEM` set -> `source_build`
+3. `PKG_URLS` set -> `prebuilt`
+4. Otherwise -> fail and suggest a local path
+
+## Cache
+
+The cache directory is `<PACKAGE_CACHE_DIR>/<name>-<toolchain>`. A `.ready` marker is written after installation. Delete the directory to download again or switch versions.
+
+On Windows the default cache is `<project root>/3rdparty` on fixed drives and `%LOCALAPPDATA%/LibraryLoader/packages` on removable or network drives: those drives are extremely slow for many small files (Boost alone has ~17k headers), so extraction and builds run on the local disk. Override the location with `-DPACKAGE_CACHE_DIR=...`.
+
+Download/build work directories live under `<PACKAGE_CACHE_DIR>/_work/<name>-<toolchain>` (also on the fast disk). Archives left by older versions in `<build>/_pkg` are migrated automatically.
+
+A successfully downloaded archive is kept in `<PACKAGE_CACHE_DIR>/_work/<name>-<toolchain>/archive` with an `.ok` marker and reused when the package is reinstalled or an earlier extraction was interrupted. Delete the work directory to force a fresh download.
+
+> When a `.ready` cache exists, the recipe imports from it even if `OPENSSL_ROOT_DIR` or another root variable is set.
+> Delete the cache directory first to switch to a system library.
+
+## Migrating from the old `mt_` API
+
+| Old | New |
+| --- | --- |
+| Four includes such as `include(LoadPackage)` | `include(LibraryLoader.cmake)` once |
+| `mt_load_package(openssl)` | `load_package(openssl NONE NONE)` |
+| `load_package(a b c ...)` (several names) | one `load_package(<name> <min> <max>)` call per package |
+| `mt_copy_package_dlls(t)` | `copy_package_dlls(t)` |
+| `mt_apply_warnings(t)` | `apply_warnings(t)` |
+| `mt_static_runtime()` | `static_runtime()` (called automatically by default) |
+| `mt_install_layout()` | `install_layout(t)` |
+| `MT_TOOLCHAIN_ID` / `MT_DOWNLOAD_PROGRESS` / `MT_GITHUB_MIRROR` | `TOOLCHAIN_ID` / `DOWNLOAD_PROGRESS` / `GITHUB_MIRROR` |
+| `MT_OPENSSL_VERSION` | `OPENSSL_SOURCE_VERSION` |
+| `MT_ARIA2C` / `MT_PERL` / `MT_MAKE_PROGRAM` | `ARIA2C` / `PERL` / `MAKE_PROGRAM` |
+| Hand-written imported target names in `target_link_libraries` | `link_packages(<target> openssl zlib ...)` |
+
+## Requirements
+
+- CMake 3.20 or newer
+- Compilers: MinGW-w64, MSVC, GCC/Clang (Linux/macOS)
+- Perl and make when building OpenSSL from source (`mingw32-make` on MinGW)
+- The directory picker uses the bundled Windows PowerShell / WinForms; other platforms skip it
+- Optional: [aria2c](https://aria2.github.io/) for faster downloads
+
+> For CI or unattended builds pass `-DPACKAGE_PROMPT=OFF`: missing packages are downloaded when possible, and packages without a download source fail.

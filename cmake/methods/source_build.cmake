@@ -1,0 +1,338 @@
+# Source install: download -> extract -> build -> install into PKG_PREFIX.
+#
+# Recipe fields:
+#   PKG_BUILD_SYSTEM   cmake | openssl | boost
+#   PKG_CMAKE_ARGS     extra arguments passed to CMake
+#   PKG_SOURCE_SUBDIR  subdirectory containing CMakeLists.txt (optional, e.g.
+#                      build/cmake for zstd)
+#   PKG_OPENSSL_TARGET set by packages/<name>/<platform>.cmake
+#   PKG_EXTRACT_PREFIX root directory inside the archive (optional)
+#   BOOST_LIBS         Boost libraries passed to b2 (boost builds only)
+
+function(pkg_source_build name)
+    _loader_download(_archive)
+    _loader_extract("${_archive}" _root)
+
+    if(PKG_BUILD_SYSTEM STREQUAL "cmake")
+        set(_build "${PKG_WORK_DIR}/build")
+        file(MAKE_DIRECTORY "${_build}")
+
+        set(_src "${_root}")
+        if(PKG_SOURCE_SUBDIR)
+            set(_src "${_root}/${PKG_SOURCE_SUBDIR}")
+        endif()
+
+        message(STATUS "pkg_source_build(${name}): configuring with CMake")
+        message(STATUS "  source: ${_src}")
+        message(STATUS "  build : ${_build}")
+        if(CMAKE_GENERATOR)
+            message(STATUS "  generator: ${CMAKE_GENERATOR}")
+        endif()
+
+        set(_generator_args)
+        if(CMAKE_GENERATOR)
+            list(APPEND _generator_args -G "${CMAKE_GENERATOR}")
+        endif()
+        if(CMAKE_MAKE_PROGRAM)
+            list(APPEND _generator_args "-DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}")
+        endif()
+
+        string(TIMESTAMP _phase_start "%s")
+        execute_process(
+            COMMAND "${CMAKE_COMMAND}"
+                    -S "${_src}" -B "${_build}"
+                    ${_generator_args}
+                    "-DCMAKE_INSTALL_PREFIX=${PKG_PREFIX}"
+                    "-DCMAKE_BUILD_TYPE=Release"
+                    "-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}"
+                    "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}"
+                    ${PKG_CMAKE_ARGS}
+            RESULT_VARIABLE _rc
+            OUTPUT_VARIABLE _out
+            ERROR_VARIABLE _err)
+        if(NOT _rc EQUAL 0)
+            message(FATAL_ERROR "pkg_source_build(${name}): configure failed\n${_out}\n${_err}")
+        endif()
+        string(TIMESTAMP _phase_end "%s")
+        math(EXPR _phase_elapsed "${_phase_end} - ${_phase_start}")
+        message(STATUS "pkg_source_build(${name}): configured in ${_phase_elapsed}s")
+
+        message(STATUS "pkg_source_build(${name}): compiling (this may take a while)")
+        string(TIMESTAMP _phase_start "%s")
+        execute_process(
+            COMMAND "${CMAKE_COMMAND}" --build "${_build}" --config Release
+            RESULT_VARIABLE _rc
+            OUTPUT_VARIABLE _out
+            ERROR_VARIABLE _err)
+        if(NOT _rc EQUAL 0)
+            message(FATAL_ERROR "pkg_source_build(${name}): build failed\n${_out}\n${_err}")
+        endif()
+        string(TIMESTAMP _phase_end "%s")
+        math(EXPR _phase_elapsed "${_phase_end} - ${_phase_start}")
+        message(STATUS "pkg_source_build(${name}): compiled in ${_phase_elapsed}s")
+
+        message(STATUS "pkg_source_build(${name}): installing to ${PKG_PREFIX}")
+        string(TIMESTAMP _phase_start "%s")
+        execute_process(
+            COMMAND "${CMAKE_COMMAND}" --build "${_build}" --target install --config Release
+            RESULT_VARIABLE _rc
+            OUTPUT_VARIABLE _out
+            ERROR_VARIABLE _err)
+        if(NOT _rc EQUAL 0)
+            message(FATAL_ERROR "pkg_source_build(${name}): install failed\n${_out}\n${_err}")
+        endif()
+        string(TIMESTAMP _phase_end "%s")
+        math(EXPR _phase_elapsed "${_phase_end} - ${_phase_start}")
+        message(STATUS "pkg_source_build(${name}): installed in ${_phase_elapsed}s")
+
+    elseif(PKG_BUILD_SYSTEM STREQUAL "openssl")
+        if(PERL)
+            set(_perl "${PERL}")
+        else()
+            find_program(_perl NAMES perl)
+        endif()
+        if(NOT _perl)
+            message(FATAL_ERROR
+                "pkg_source_build(${name}): perl not found\n"
+                "  install Strawberry Perl or MSYS2 (D:/msys64), or use "
+                "  -DPERL=<path> / -DOPENSSL_ROOT_DIR=<dir> with an existing OpenSSL")
+        endif()
+
+        if(MAKE_PROGRAM)
+            set(_make "${MAKE_PROGRAM}")
+        elseif(MSVC)
+            find_program(_make NAMES nmake)
+        else()
+            find_program(_make NAMES mingw32-make make gmake)
+        endif()
+        if(NOT _make)
+            message(FATAL_ERROR
+                "pkg_source_build(${name}): make not found\n"
+                "  install MSYS2 (D:/msys64) or pass -DMAKE_PROGRAM=<path>")
+        endif()
+
+        message(STATUS "pkg_source_build(${name}): configuring OpenSSL (target ${PKG_OPENSSL_TARGET})")
+        string(TIMESTAMP _phase_start "%s")
+        execute_process(
+            COMMAND "${CMAKE_COMMAND}" -E env
+                    "CC=${CMAKE_C_COMPILER}"
+                    "CXX=${CMAKE_CXX_COMPILER}"
+                    "${_perl}" Configure "${PKG_OPENSSL_TARGET}"
+                    no-shared no-tests no-apps
+                    "--prefix=${PKG_PREFIX}"
+                    "--openssldir=${PKG_PREFIX}/ssl"
+            WORKING_DIRECTORY "${_root}"
+            RESULT_VARIABLE _rc
+            OUTPUT_VARIABLE _out
+            ERROR_VARIABLE _err)
+        if(NOT _rc EQUAL 0)
+            message(FATAL_ERROR "pkg_source_build(${name}): Configure failed\n${_out}\n${_err}")
+        endif()
+        string(TIMESTAMP _phase_end "%s")
+        math(EXPR _phase_elapsed "${_phase_end} - ${_phase_start}")
+        message(STATUS "pkg_source_build(${name}): configured in ${_phase_elapsed}s")
+
+        # OpenSSL's Makefile uses $^X as PERL; MSYS perl writes /usr/bin/perl,
+        # which native mingw32-make cannot resolve, so replace it with the native
+        # path of _perl.
+        if(WIN32 AND "${_perl}" MATCHES "^[A-Za-z]:[/\\\\]")
+            set(_mk "${_root}/Makefile")
+            if(EXISTS "${_mk}")
+                file(READ "${_mk}" _mk_text)
+                string(REPLACE "\r\n" "\n" _mk_text "${_mk_text}")
+                string(REGEX REPLACE "\nPERL=[^\n]*" "\nPERL=${_perl}" _mk_text "${_mk_text}")
+                file(WRITE "${_mk}" "${_mk_text}")
+                message(STATUS "  patched Makefile PERL -> ${_perl}")
+            endif()
+        endif()
+
+        # builddata.pm generated by MSYS perl does not end with "1;", which makes
+        # a later "perl -Mconfigdata" fail with "did not return a true value".
+        set(_bd "${_root}/builddata.pm")
+        if(EXISTS "${_bd}")
+            file(READ "${_bd}" _bd_text)
+            if(NOT _bd_text MATCHES "1;[ \t\r\n]*$")
+                file(APPEND "${_bd}" "\n1;\n")
+                message(STATUS "  patched builddata.pm (added true value)")
+            endif()
+        endif()
+
+        message(STATUS "pkg_source_build(${name}): compiling (this may take a while)")
+        set(_make_args "")
+        if(NOT MSVC)
+            set(_make_args -j)
+        endif()
+        string(TIMESTAMP _phase_start "%s")
+        execute_process(
+            COMMAND "${_make}" ${_make_args}
+            WORKING_DIRECTORY "${_root}"
+            RESULT_VARIABLE _rc
+            OUTPUT_VARIABLE _out
+            ERROR_VARIABLE _err)
+        if(NOT _rc EQUAL 0)
+            message(FATAL_ERROR "pkg_source_build(${name}): build failed\n${_out}\n${_err}")
+        endif()
+        string(TIMESTAMP _phase_end "%s")
+        math(EXPR _phase_elapsed "${_phase_end} - ${_phase_start}")
+        message(STATUS "pkg_source_build(${name}): compiled in ${_phase_elapsed}s")
+
+        message(STATUS "pkg_source_build(${name}): installing to ${PKG_PREFIX}")
+        string(TIMESTAMP _phase_start "%s")
+        execute_process(
+            COMMAND "${_make}" install_sw
+            WORKING_DIRECTORY "${_root}"
+            RESULT_VARIABLE _rc
+            OUTPUT_VARIABLE _out
+            ERROR_VARIABLE _err)
+        if(NOT _rc EQUAL 0)
+            message(FATAL_ERROR "pkg_source_build(${name}): install failed\n${_out}\n${_err}")
+        endif()
+        string(TIMESTAMP _phase_end "%s")
+        math(EXPR _phase_elapsed "${_phase_end} - ${_phase_start}")
+        message(STATUS "pkg_source_build(${name}): installed in ${_phase_elapsed}s")
+
+    elseif(PKG_BUILD_SYSTEM STREQUAL "boost")
+        if(MSVC)
+            set(_toolset msvc)
+        elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+            set(_toolset clang)
+        else()
+            set(_toolset gcc)
+        endif()
+
+        set(_b2 "${_root}/b2")
+        if(WIN32)
+            set(_b2 "${_root}/b2.exe")
+        endif()
+
+        if(NOT EXISTS "${_b2}")
+            message(STATUS "pkg_source_build(${name}): bootstrapping b2 (${_toolset}, this may take a while)")
+            if(WIN32)
+                if(_toolset STREQUAL "msvc")
+                    set(_bootstrap_cmd cmd /c bootstrap.bat)
+                else()
+                    set(_bootstrap_cmd cmd /c bootstrap.bat ${_toolset})
+                endif()
+                execute_process(
+                    COMMAND ${_bootstrap_cmd}
+                    WORKING_DIRECTORY "${_root}"
+                    RESULT_VARIABLE _rc)
+            else()
+                find_program(_bootstrap_shell NAMES bash sh)
+                if(NOT _bootstrap_shell)
+                    message(FATAL_ERROR
+                        "pkg_source_build(${name}): bash/sh not found for bootstrap.sh")
+                endif()
+                execute_process(
+                    COMMAND "${_bootstrap_shell}" "${_root}/bootstrap.sh" "--with-toolset=${_toolset}"
+                    WORKING_DIRECTORY "${_root}"
+                    RESULT_VARIABLE _rc)
+            endif()
+            if(NOT _rc EQUAL 0 OR NOT EXISTS "${_b2}")
+                message(FATAL_ERROR "pkg_source_build(${name}): b2 bootstrap failed (see output above)")
+            endif()
+        endif()
+
+        set(_with_args "")
+        if(BOOST_LIBS STREQUAL "all")
+            message(STATUS "pkg_source_build(${name}): compiling all Boost libraries with b2 (this may take a long time)")
+        else()
+            foreach(_lib IN LISTS BOOST_LIBS)
+                list(APPEND _with_args "--with-${_lib}")
+            endforeach()
+            message(STATUS "pkg_source_build(${name}): compiling Boost with b2: ${BOOST_LIBS}")
+        endif()
+
+        set(_jobs 4)
+        if(DEFINED ENV{NUMBER_OF_PROCESSORS})
+            set(_jobs "$ENV{NUMBER_OF_PROCESSORS}")
+        endif()
+        if(CMAKE_BUILD_PARALLEL_LEVEL)
+            set(_jobs "${CMAKE_BUILD_PARALLEL_LEVEL}")
+        endif()
+
+        set(_bits 64)
+        if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+            set(_bits 32)
+        endif()
+
+        set(_runtime_link static)
+        if(DEFINED STATIC_RUNTIME AND NOT STATIC_RUNTIME)
+            set(_runtime_link shared)
+        endif()
+
+        string(TIMESTAMP _phase_start "%s")
+        message(STATUS "pkg_source_build(${name}): running b2 (build progress follows)")
+        execute_process(
+            COMMAND "${_b2}"
+                    -j${_jobs}
+                    --ignore-site-config
+                    --layout=system
+                    "--stagedir=${_root}/stage"
+                    variant=release
+                    link=static
+                    runtime-link=${_runtime_link}
+                    threading=multi
+                    "address-model=${_bits}"
+                    "--toolset=${_toolset}"
+                    ${_with_args}
+                    stage
+            WORKING_DIRECTORY "${_root}"
+            RESULT_VARIABLE _rc)
+        if(NOT _rc EQUAL 0)
+            message(FATAL_ERROR "pkg_source_build(${name}): b2 build failed (see output above)")
+        endif()
+        string(TIMESTAMP _phase_end "%s")
+        math(EXPR _phase_elapsed "${_phase_end} - ${_phase_start}")
+        message(STATUS "pkg_source_build(${name}): compiled in ${_phase_elapsed}s")
+
+        message(STATUS "pkg_source_build(${name}): installing Boost into ${PKG_PREFIX}")
+        string(TIMESTAMP _phase_start "%s")
+        file(REMOVE_RECURSE "${PKG_PREFIX}")
+        file(MAKE_DIRECTORY "${PKG_PREFIX}/include" "${PKG_PREFIX}/lib")
+
+        if(NOT EXISTS "${_root}/boost")
+            message(FATAL_ERROR "pkg_source_build(${name}): Boost headers not found in ${_root}")
+        endif()
+        file(COPY "${_root}/boost/" DESTINATION "${PKG_PREFIX}/include/boost")
+
+        file(GLOB _built_libs
+            "${_root}/stage/lib/*.a"
+            "${_root}/stage/lib/*.lib")
+        if(NOT _built_libs)
+            message(FATAL_ERROR "pkg_source_build(${name}): b2 produced no libraries in ${_root}/stage/lib")
+        endif()
+        foreach(_lib IN LISTS _built_libs)
+            file(COPY "${_lib}" DESTINATION "${PKG_PREFIX}/lib")
+        endforeach()
+
+        # The generated CMake package assumes the stage layout, where the headers
+        # are one level above the prefix. Patch the relative include path for the
+        # install layout (lib/cmake -> ../../include).
+        if(EXISTS "${_root}/stage/lib/cmake")
+            file(MAKE_DIRECTORY "${PKG_PREFIX}/lib/cmake")
+            file(COPY "${_root}/stage/lib/cmake/" DESTINATION "${PKG_PREFIX}/lib/cmake")
+            file(GLOB_RECURSE _boost_cmake_files "${PKG_PREFIX}/lib/cmake/*.cmake")
+            foreach(_cfg IN LISTS _boost_cmake_files)
+                file(READ "${_cfg}" _cfg_text)
+                string(REPLACE
+                    [=["${_BOOST_CMAKEDIR}/../../../"]=]
+                    [=["${_BOOST_CMAKEDIR}/../../include/"]=]
+                    _cfg_text "${_cfg_text}")
+                file(WRITE "${_cfg}" "${_cfg_text}")
+            endforeach()
+        endif()
+
+        string(TIMESTAMP _phase_end "%s")
+        math(EXPR _phase_elapsed "${_phase_end} - ${_phase_start}")
+        message(STATUS "pkg_source_build(${name}): installed in ${_phase_elapsed}s")
+
+    else()
+        message(FATAL_ERROR
+            "pkg_source_build(${name}): unknown PKG_BUILD_SYSTEM '${PKG_BUILD_SYSTEM}'")
+    endif()
+
+    register_package_dlls("${PKG_PREFIX}/bin/*.dll")
+    file(TOUCH "${PKG_PREFIX}/.ready")
+    message(STATUS "pkg_source_build(${name}): package ready at ${PKG_PREFIX}")
+endfunction()

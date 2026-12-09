@@ -1,0 +1,1 @@
+set(PKG_OPENSSL_TARGET mingw64)

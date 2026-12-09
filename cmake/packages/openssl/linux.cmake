@@ -1,0 +1,1 @@
+set(PKG_OPENSSL_TARGET linux-x86_64)

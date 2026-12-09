@@ -1,0 +1,859 @@
+# Package loading core: load_package(<name> <min> <max>) / link_packages() /
+# copy_package_dlls().
+# Normally included through LibraryLoader.cmake; it can also be included directly.
+#
+# Layout:
+#   cmake/packages/<name>/package.cmake      package recipe
+#   cmake/packages/<name>/<platform>.cmake   platform override (optional)
+#   cmake/methods/<method>.cmake             install method (prebuilt / source_build)
+#   <PACKAGE_CACHE_DIR>/<name>-<toolchain>/  package cache (with a .ready marker)
+#   <PACKAGE_CACHE_DIR>/_work/<name>-<toolchain>/  download and build work directory
+#
+# Loading order:
+#   config/auto-discovery/picker -> recipe -> method selection -> download/build
+#   and install -> pkg_<name>_declare()
+
+include_guard(GLOBAL)
+
+# Configuration, auto-discovery and path lookup live in PackageConfig.cmake.
+if(NOT COMMAND ask_package_path)
+    include("${CMAKE_CURRENT_LIST_DIR}/PackageConfig.cmake")
+endif()
+
+# VS Code IntelliSense is generated automatically after loading (internal module).
+if(NOT COMMAND _loader_generate_intellisense)
+    include("${CMAKE_CURRENT_LIST_DIR}/Intellisense.cmake")
+endif()
+
+option(DOWNLOAD_PROGRESS "Show download progress for third-party packages" ON)
+
+if(NOT DEFINED GITHUB_MIRROR)
+    set(GITHUB_MIRROR "https://fastgit.cc/" CACHE STRING
+        "Prefix mirror for GitHub downloads (empty to use the original URLs)")
+endif()
+
+# Detect Windows removable/network drives. They are extremely slow for many
+# small files, which matters when extracting package archives.
+function(_loader_slow_drive path out)
+    set(${out} FALSE PARENT_SCOPE)
+    if(NOT WIN32)
+        return()
+    endif()
+    string(REGEX MATCH "^[A-Za-z]:" _drive "${path}")
+    if(NOT _drive)
+        return()
+    endif()
+    execute_process(
+        COMMAND fsutil fsinfo drivetype "${_drive}"
+        RESULT_VARIABLE _rc
+        OUTPUT_VARIABLE _type
+        ERROR_QUIET)
+    if(_rc EQUAL 0 AND _type MATCHES "Removable Drive|Network Drive")
+        set(${out} TRUE PARENT_SCOPE)
+    endif()
+endfunction()
+
+# Default cache location: project-local 3rdparty on fixed drives, a local user
+# cache on removable/network drives (so extraction and builds happen on the fast
+# local disk instead of a USB stick).
+function(_loader_default_cache_dir out)
+    set(_dir "${CMAKE_SOURCE_DIR}/3rdparty")
+    _loader_slow_drive("${CMAKE_SOURCE_DIR}" _slow)
+    if(_slow)
+        if(WIN32)
+            if(DEFINED ENV{LOCALAPPDATA})
+                set(_dir "$ENV{LOCALAPPDATA}/LibraryLoader/packages")
+            elseif(DEFINED ENV{USERPROFILE})
+                set(_dir "$ENV{USERPROFILE}/AppData/Local/LibraryLoader/packages")
+            endif()
+        elseif(APPLE AND DEFINED ENV{HOME})
+            set(_dir "$ENV{HOME}/Library/Caches/LibraryLoader/packages")
+        elseif(DEFINED ENV{HOME})
+            set(_dir "$ENV{HOME}/.cache/LibraryLoader/packages")
+        endif()
+    endif()
+    file(TO_CMAKE_PATH "${_dir}" _dir)
+    set(${out} "${_dir}" PARENT_SCOPE)
+endfunction()
+
+# Package cache root: <project>/3rdparty on normal drives; a local user cache on
+# removable/network drives. Override with -DPACKAGE_CACHE_DIR=...
+_loader_default_cache_dir(_loader_cache_default)
+if(NOT DEFINED PACKAGE_CACHE_DIR)
+    set(PACKAGE_CACHE_DIR "${_loader_cache_default}" CACHE PATH "Package cache root directory")
+else()
+    file(TO_CMAKE_PATH "${PACKAGE_CACHE_DIR}" _loader_cache_current)
+    if(_loader_cache_current STREQUAL "${CMAKE_SOURCE_DIR}/3rdparty"
+       AND NOT _loader_cache_default STREQUAL "${CMAKE_SOURCE_DIR}/3rdparty")
+        message(STATUS
+            "LibraryLoader: project drive is slow (removable/network); using cache ${_loader_cache_default}")
+        set(PACKAGE_CACHE_DIR "${_loader_cache_default}" CACHE PATH "Package cache root directory" FORCE)
+        set_property(GLOBAL PROPERTY "LOADER_CFG_SET_packageCacheDir" "${PACKAGE_CACHE_DIR}")
+        set_property(GLOBAL PROPERTY "LOADER_CFG_SET_packageCacheDir_KNOWN" TRUE)
+    endif()
+endif()
+
+# Additional recipe directories (semicolon-separated), searched before the
+# built-in cmake/packages:
+#   set(PACKAGE_DIRS "path/to/packages")  or  -DPACKAGE_DIRS=...
+# Not set here so that a caller-provided normal variable is not overwritten.
+
+set(LOADER_PACKAGE_DIR "${CMAKE_CURRENT_LIST_DIR}/packages" CACHE INTERNAL "Built-in package recipe directory")
+set(LOADER_METHOD_DIR "${CMAKE_CURRENT_LIST_DIR}/methods" CACHE INTERNAL "Install method directory")
+
+# ------------------------------------------------------------
+# Platform
+# ------------------------------------------------------------
+
+# Platform id: selects packages/<name>/<platform>.cmake
+function(package_platform out)
+    if(CYGWIN)
+        set(_p windows-msys)
+    elseif(WIN32 AND MINGW)
+        set(_p windows-mingw)
+    elseif(WIN32 AND MSVC)
+        set(_p windows-msvc)
+    elseif(APPLE)
+        set(_p darwin)
+    elseif(UNIX)
+        set(_p linux)
+    else()
+        message(FATAL_ERROR "package_platform: unsupported platform")
+    endif()
+    set(${out} "${_p}" PARENT_SCOPE)
+endfunction()
+
+# ------------------------------------------------------------
+# Download and extraction (shared by methods)
+# ------------------------------------------------------------
+
+# Prefix github.com URLs with the mirror; mirrored URLs come before the originals.
+function(mirror_urls out)
+    set(_mirrored "")
+    foreach(_u IN LISTS ARGN)
+        if(GITHUB_MIRROR AND _u MATCHES "^https://github\\.com/")
+            list(APPEND _mirrored "${GITHUB_MIRROR}${_u}")
+        endif()
+    endforeach()
+    set(${out} ${_mirrored} ${ARGN} PARENT_SCOPE)
+endfunction()
+
+# Some distributions (MSYS2) put C runtime headers (pthread.h) in the same
+# include root as the package. When compiling with MinGW and linking against
+# MinGW's winpthread, those directories must come after the built-in headers;
+# otherwise pthread.h redirects pthread_cond_timedwait to the 64-bit variant,
+# which old runtimes do not provide.
+function(demote_runtime_includes)
+    if(NOT MINGW)
+        return()
+    endif()
+
+    foreach(_t IN LISTS ARGN)
+        if(NOT TARGET "${_t}")
+            continue()
+        endif()
+
+        get_target_property(_incs "${_t}" INTERFACE_INCLUDE_DIRECTORIES)
+        if(NOT _incs)
+            continue()
+        endif()
+
+        set(_keep "")
+        foreach(_dir IN LISTS _incs)
+            if(EXISTS "${_dir}/pthread.h")
+                add_compile_options("-idirafter" "${_dir}")
+                # The directory is removed from INTERFACE_INCLUDE_DIRECTORIES;
+                # remember it for the generated IntelliSense configuration.
+                set_property(GLOBAL APPEND PROPERTY LOADER_DEMOTED_INCLUDE_DIRS "${_dir}")
+                message(STATUS "demote_runtime_includes: -idirafter ${_dir}")
+            else()
+                list(APPEND _keep "${_dir}")
+            endif()
+        endforeach()
+        set_target_properties("${_t}" PROPERTIES
+            INTERFACE_INCLUDE_DIRECTORIES "${_keep}")
+    endforeach()
+endfunction()
+
+# Register DLLs from a package directory as runtime dependencies (used by
+# copy_package_dlls / install_layout). Arguments are glob expressions, e.g.
+# register_package_dlls("${PKG_PREFIX}/bin/*.dll").
+function(register_package_dlls)
+    set(_found "")
+    foreach(_pattern IN LISTS ARGN)
+        file(GLOB _glob ${_pattern})
+        if(_glob)
+            list(APPEND _found ${_glob})
+        endif()
+    endforeach()
+    if(_found)
+        list(LENGTH _found _dll_count)
+        message(STATUS "register_package_dlls: ${_dll_count} DLL(s) registered")
+        foreach(_dll IN LISTS _found)
+            message(VERBOSE "register_package_dlls: ${_dll}")
+        endforeach()
+        set_property(GLOBAL APPEND PROPERTY PACKAGE_DLLS ${_found})
+    endif()
+endfunction()
+
+# Download the first usable archive from PKG_URLS into out_archive.
+function(_loader_download out_archive)
+    if(NOT PKG_URLS)
+        message(FATAL_ERROR "load_package(${PKG_NAME}): PKG_URLS is not set")
+    endif()
+
+    set(_timeout 300)
+    if(PKG_DOWNLOAD_TIMEOUT)
+        set(_timeout "${PKG_DOWNLOAD_TIMEOUT}")
+    endif()
+
+    if(ARIA2C)
+        set(_aria2c "${ARIA2C}")
+    else()
+        find_program(_aria2c NAMES aria2c)
+    endif()
+
+    set(_archive "${PKG_WORK_DIR}/archive")
+    if(NOT EXISTS "${_archive}")
+        # Move archives left by older versions (build/_pkg) into the new work
+        # directory so they do not need to be downloaded again.
+        foreach(_legacy_dir
+                "${CMAKE_BINARY_DIR}/_pkg/${PKG_NAME}-${TOOLCHAIN_ID}"
+                "${CMAKE_BINARY_DIR}/_pkg/${PKG_NAME}")
+            if(EXISTS "${_legacy_dir}/archive")
+                file(MAKE_DIRECTORY "${PKG_WORK_DIR}")
+                file(COPY "${_legacy_dir}/archive" DESTINATION "${PKG_WORK_DIR}")
+                if(EXISTS "${_legacy_dir}/archive.ok")
+                    file(COPY "${_legacy_dir}/archive.ok" DESTINATION "${PKG_WORK_DIR}")
+                endif()
+                message(STATUS "load_package(${PKG_NAME}): migrated downloaded archive from ${_legacy_dir}")
+                break()
+            endif()
+        endforeach()
+    endif()
+    if(EXISTS "${_archive}" AND NOT EXISTS "${_archive}.ok")
+        # Archive left by an older run (or an interrupted download): validate it
+        # once before deciding to reuse or download again.
+        execute_process(
+            COMMAND "${CMAKE_COMMAND}" -E tar -tf "${_archive}"
+            RESULT_VARIABLE _archive_check
+            OUTPUT_QUIET
+            ERROR_QUIET)
+        if(_archive_check EQUAL 0)
+            file(TOUCH "${_archive}.ok")
+            message(STATUS "load_package(${PKG_NAME}): existing archive verified; reusing it")
+        endif()
+    endif()
+    if(EXISTS "${_archive}" AND EXISTS "${_archive}.ok")
+        file(SIZE "${_archive}" _archive_bytes)
+        _loader_human_size("${_archive_bytes}" _archive_size)
+        message(STATUS "load_package(${PKG_NAME}): reusing downloaded archive (${_archive_size})")
+        if(PKG_URLS)
+            list(GET PKG_URLS 0 _reuse_url)
+            get_filename_component(_reuse_name "${_reuse_url}" NAME)
+            set_property(GLOBAL PROPERTY "LOADER_ARCHIVE_NAME_${PKG_NAME}" "${_reuse_name}")
+        endif()
+        set(${out_archive} "${_archive}" PARENT_SCOPE)
+        return()
+    endif()
+    mirror_urls(_urls ${PKG_URLS})
+
+    set(_failed "")
+    foreach(_url IN LISTS _urls)
+        get_filename_component(_url_name "${_url}" NAME)
+        file(REMOVE "${_archive}" "${_archive}.aria2" "${_archive}.ok")
+        message(STATUS "load_package(${PKG_NAME}): downloading ${_url}")
+
+        set(_got FALSE)
+        if(_aria2c)
+            execute_process(
+                COMMAND "${_aria2c}"
+                        --no-conf --quiet=true --summary-interval=0
+                        --allow-overwrite=true --auto-file-renaming=false
+                        --file-allocation=none --console-log-level=error
+                        --connect-timeout=30 --timeout=60 --max-tries=2
+                        -x 16 -s 16 -k 1M
+                        --show-console-readout=false
+                        -d "${PKG_WORK_DIR}" -o archive
+                        "${_url}"
+                RESULT_VARIABLE _rc
+                ERROR_VARIABLE _err)
+            if(_rc EQUAL 0 AND EXISTS "${_archive}")
+                set(_got TRUE)
+            else()
+                message(STATUS "load_package(${PKG_NAME}): aria2c failed (rc=${_rc}), falling back to file(DOWNLOAD)")
+                string(APPEND _failed "  ${_url}\n    aria2c rc=${_rc} ${_err}\n")
+            endif()
+        endif()
+
+        if(NOT _got)
+            if(DOWNLOAD_PROGRESS)
+                set(_progress SHOW_PROGRESS)
+            else()
+                set(_progress "")
+            endif()
+            file(DOWNLOAD "${_url}" "${_archive}"
+                TIMEOUT ${_timeout}
+                INACTIVITY_TIMEOUT 60
+                ${_progress}
+                STATUS _st)
+            list(GET _st 0 _code)
+            if(_code EQUAL 0)
+                set(_got TRUE)
+            else()
+                list(GET _st 1 _msg)
+                string(APPEND _failed "  ${_url}\n    ${_msg}\n")
+            endif()
+        endif()
+
+        if(_got)
+            file(SIZE "${_archive}" _archive_bytes)
+            _loader_human_size("${_archive_bytes}" _archive_size)
+            set_property(GLOBAL PROPERTY "LOADER_ARCHIVE_NAME_${PKG_NAME}" "${_url_name}")
+            message(STATUS "load_package(${PKG_NAME}): downloaded ${_archive_size}")
+            file(TOUCH "${_archive}.ok")
+            set(${out_archive} "${_archive}" PARENT_SCOPE)
+            return()
+        endif()
+        file(REMOVE "${_archive}")
+    endforeach()
+
+    message(FATAL_ERROR
+        "load_package(${PKG_NAME}): all download URLs failed\n${_failed}")
+endfunction()
+
+# Extract an archive: apply PKG_EXTRACT_PREFIX / PKG_EXTRACT_PATHS, otherwise
+# strip the single top-level directory. The result is written to out_root.
+function(_loader_extract archive out_root)
+    set(_extract "${PKG_WORK_DIR}/extract")
+    file(REMOVE_RECURSE "${_extract}")
+    file(MAKE_DIRECTORY "${_extract}")
+    get_property(_archive_name GLOBAL PROPERTY "LOADER_ARCHIVE_NAME_${PKG_NAME}")
+    if(NOT _archive_name)
+        get_filename_component(_archive_name "${archive}" NAME)
+    endif()
+    message(STATUS "load_package(${PKG_NAME}): extracting ${_archive_name}")
+    message(VERBOSE "load_package(${PKG_NAME}): extraction directory ${_extract}")
+
+    set(_top "")
+    string(TIMESTAMP _extract_start "%s")
+
+    if(PKG_EXTRACT_PATHS)
+        # List the archive once to find its top-level directory, then extract only
+        # the selected subtrees. This avoids unpacking unused sources (for example
+        # Boost's libs/, tools/ and docs).
+        if(PKG_EXTRACT_PREFIX)
+            set(_top "${PKG_EXTRACT_PREFIX}")
+        else()
+            execute_process(
+                COMMAND "${CMAKE_COMMAND}" -E tar -tf "${archive}"
+                RESULT_VARIABLE _list_rc
+                OUTPUT_VARIABLE _entries
+                ERROR_VARIABLE _list_err)
+            if(_list_rc EQUAL 0 AND _entries)
+                string(REPLACE "\r\n" "\n" _entries "${_entries}")
+                string(REGEX MATCH "^[^\n/]+" _top "${_entries}")
+            endif()
+        endif()
+
+        set(_members "")
+        foreach(_path IN LISTS PKG_EXTRACT_PATHS)
+            if(_top)
+                list(APPEND _members "${_top}/${_path}")
+            else()
+                list(APPEND _members "${_path}")
+            endif()
+        endforeach()
+
+        message(STATUS "load_package(${PKG_NAME}): extracting selected paths: ${_members} (this may take a while)")
+        execute_process(
+            COMMAND "${CMAKE_COMMAND}" -E tar -xf "${archive}" ${_members}
+            WORKING_DIRECTORY "${_extract}"
+            RESULT_VARIABLE _rc
+            OUTPUT_VARIABLE _out
+            ERROR_VARIABLE _err)
+    else()
+        execute_process(
+            COMMAND "${CMAKE_COMMAND}" -E tar -xf "${archive}"
+            WORKING_DIRECTORY "${_extract}"
+            RESULT_VARIABLE _rc
+            OUTPUT_VARIABLE _out
+            ERROR_VARIABLE _err)
+
+        if(NOT _rc EQUAL 0)
+            find_program(_tar NAMES tar)
+            if(_tar)
+                execute_process(
+                    COMMAND "${_tar}" -xf "${archive}"
+                    WORKING_DIRECTORY "${_extract}"
+                    RESULT_VARIABLE _rc
+                    OUTPUT_VARIABLE _out
+                    ERROR_VARIABLE _err)
+            endif()
+        endif()
+    endif()
+
+    if(NOT _rc EQUAL 0)
+        message(FATAL_ERROR
+            "load_package(${PKG_NAME}): extraction failed\n${_out}\n${_err}")
+    endif()
+
+    if(PKG_EXTRACT_PREFIX)
+        set(_root "${_extract}/${PKG_EXTRACT_PREFIX}")
+    elseif(PKG_EXTRACT_PATHS AND _top)
+        set(_root "${_extract}/${_top}")
+    else()
+        set(_root "${_extract}")
+        file(GLOB _topdirs "${_extract}/*")
+        list(LENGTH _topdirs _count)
+        if(_count EQUAL 1 AND IS_DIRECTORY "${_topdirs}")
+            set(_root "${_topdirs}")
+        endif()
+    endif()
+
+    if(NOT IS_DIRECTORY "${_root}")
+        message(FATAL_ERROR "load_package(${PKG_NAME}): extraction directory does not exist: ${_root}")
+    endif()
+
+    string(TIMESTAMP _extract_end "%s")
+    math(EXPR _extract_elapsed "${_extract_end} - ${_extract_start}")
+    message(STATUS "load_package(${PKG_NAME}): extracted to ${_root} (${_extract_elapsed}s)")
+    set(${out_root} "${_root}" PARENT_SCOPE)
+endfunction()
+
+# ------------------------------------------------------------
+# Register loaded packages
+# ------------------------------------------------------------
+
+# Record a loaded package and its imported targets for link_packages().
+function(_loader_register name)
+    set_property(GLOBAL APPEND PROPERTY LOADER_LOADED_PACKAGES "${name}")
+    if(PKG_TARGETS)
+        set_property(GLOBAL PROPERTY "LOADER_TARGETS_${name}" "${PKG_TARGETS}")
+    endif()
+endfunction()
+
+# ------------------------------------------------------------
+# Automatic download
+# ------------------------------------------------------------
+
+# Download and build/install a package. The recipe must be loaded; when called
+# directly this function loads the recipe itself.
+function(download_package name)
+    _loader_find_recipe("${name}" _recipe)
+    if(NOT _recipe)
+        message(FATAL_ERROR "download_package(${name}): package recipe not found")
+    endif()
+    get_filename_component(_recipe_dir "${_recipe}" DIRECTORY)
+
+    set(PKG_NAME "${name}")
+    set(PKG_PREFIX   "${PACKAGE_CACHE_DIR}/${name}-${TOOLCHAIN_ID}")
+    set(PKG_WORK_DIR "${PACKAGE_CACHE_DIR}/_work/${name}-${TOOLCHAIN_ID}")
+    set(PKG_METHOD "")
+    set(PKG_URLS "")
+    set(PKG_COPY "")
+    set(PKG_TARGETS "")
+    set(PKG_FIND_VARS "")
+    set(PKG_BUILD_SYSTEM "")
+    set(PKG_CMAKE_ARGS "")
+    set(PKG_OPENSSL_TARGET "")
+    set(PKG_EXTRACT_PREFIX "")
+    set(PKG_SOURCE_SUBDIR "")
+    set(PKG_DOWNLOAD_TIMEOUT 300)
+    set(PKG_AUTO_DOWNLOAD "")
+    set(PKG_SEARCH_ROOTS "")
+    set(PKG_LOCATE_HEADER "")
+    set(PKG_LOCATE_GLOBS "")
+    set(PKG_EXTRACT_PATHS "")
+
+    include("${_recipe}")
+
+    package_platform(_platform)
+    if(EXISTS "${_recipe_dir}/${_platform}.cmake")
+        include("${_recipe_dir}/${_platform}.cmake")
+    endif()
+
+    if(EXISTS "${PKG_PREFIX}/.ready")
+        message(STATUS "download_package(${name}): already installed at ${PKG_PREFIX}")
+        return()
+    endif()
+
+    string(TIMESTAMP _download_start "%s")
+
+    if(PKG_METHOD)
+        set(_method "${PKG_METHOD}")
+    elseif(PKG_BUILD_SYSTEM)
+        set(_method "source_build")
+    elseif(PKG_URLS)
+        set(_method "prebuilt")
+    else()
+        message(FATAL_ERROR
+            "download_package(${name}): no download source available\n"
+            "  provide PKG_URLS / PKG_BUILD_SYSTEM for this package, or use a local path.")
+    endif()
+
+    message(STATUS "download_package(${name}): method '${_method}'")
+    message(STATUS "download_package(${name}): install prefix ${PKG_PREFIX}")
+    file(MAKE_DIRECTORY "${PKG_PREFIX}" "${PKG_WORK_DIR}")
+    include("${LOADER_METHOD_DIR}/${_method}.cmake")
+    cmake_language(CALL pkg_${_method} "${name}")
+    if(NOT EXISTS "${PKG_PREFIX}/.ready")
+        message(FATAL_ERROR
+            "download_package(${name}): install finished but ${PKG_PREFIX}/.ready was not created")
+    endif()
+
+    string(TIMESTAMP _download_end "%s")
+    math(EXPR _download_elapsed "${_download_end} - ${_download_start}")
+    message(STATUS "download_package(${name}): installed in ${_download_elapsed}s")
+endfunction()
+
+# ------------------------------------------------------------
+# Loading a single package
+# ------------------------------------------------------------
+
+# Current state of a package:
+#   cache    already downloaded (PKG_PREFIX/.ready exists)
+#   download the configuration requests a download, or the recipe forces a build
+#   system   use system libraries (PKG_METHOD=find or an external root variable)
+#   missing  no usable source yet; a path must be requested
+function(_loader_package_state name out)
+    if(EXISTS "${PKG_PREFIX}/.ready")
+        set(${out} "cache" PARENT_SCOPE)
+        return()
+    endif()
+
+    _loader_config_get_package("${name}" _method _path)
+    if(_method STREQUAL "download")
+        set(${out} "download" PARENT_SCOPE)
+        return()
+    endif()
+
+    if(PKG_METHOD STREQUAL "prebuilt" OR PKG_METHOD STREQUAL "source_build")
+        set(${out} "download" PARENT_SCOPE)
+        return()
+    endif()
+    if(PKG_METHOD STREQUAL "find")
+        set(${out} "system" PARENT_SCOPE)
+        return()
+    endif()
+
+    foreach(_var IN LISTS PKG_FIND_VARS)
+        if(${_var} OR DEFINED ENV{${_var}})
+            set(${out} "system" PARENT_SCOPE)
+            return()
+        endif()
+    endforeach()
+
+    set(${out} "missing" PARENT_SCOPE)
+endfunction()
+
+# Whether a package can be downloaded automatically: defaults to PKG_URLS and
+# can be overridden by the recipe with PKG_AUTO_DOWNLOAD.
+function(_loader_can_download out)
+    set(_can FALSE)
+    if(PKG_AUTO_DOWNLOAD STREQUAL "")
+        if(PKG_URLS)
+            set(_can TRUE)
+        endif()
+    elseif(PKG_AUTO_DOWNLOAD)
+        set(_can TRUE)
+    endif()
+    set(${out} ${_can} PARENT_SCOPE)
+endfunction()
+
+# Format a byte count as B/KB/MB.
+function(_loader_human_size bytes out)
+    if(NOT bytes)
+        set(${out} "0 B" PARENT_SCOPE)
+    elseif(bytes GREATER_EQUAL 1048576)
+        math(EXPR _mb "${bytes} / 1048576")
+        set(${out} "${_mb} MB" PARENT_SCOPE)
+    elseif(bytes GREATER_EQUAL 1024)
+        math(EXPR _kb "${bytes} / 1024")
+        set(${out} "${_kb} KB" PARENT_SCOPE)
+    else()
+        set(${out} "${bytes} B" PARENT_SCOPE)
+    endif()
+endfunction()
+
+# Extract a version string from a header file. The regex must contain exactly one
+# capture group around the version.
+function(_loader_version_from_file file pattern out)
+    set(${out} "" PARENT_SCOPE)
+    if(NOT EXISTS "${file}")
+        return()
+    endif()
+    file(READ "${file}" _text)
+    if(_text MATCHES "${pattern}")
+        set(${out} "${CMAKE_MATCH_1}" PARENT_SCOPE)
+    endif()
+endfunction()
+
+# Validate a resolved version against the requested [min, max] range.
+# Bounds may be "NONE"; the check is skipped when both are NONE.
+function(_loader_validate_version name version min_version max_version)
+    if(min_version STREQUAL "NONE" AND max_version STREQUAL "NONE")
+        return()
+    endif()
+    if(NOT version)
+        message(FATAL_ERROR
+            "load_package(${name}): cannot determine the version of the selected ${name}\n"
+            "  use NONE for both bounds, or choose a versioned install.")
+    endif()
+
+    if(NOT min_version STREQUAL "NONE" AND version VERSION_LESS min_version)
+        message(FATAL_ERROR
+            "load_package(${name}): version ${version} is older than the minimum required ${min_version}")
+    endif()
+    if(NOT max_version STREQUAL "NONE" AND version VERSION_GREATER max_version)
+        message(FATAL_ERROR
+            "load_package(${name}): version ${version} is newer than the maximum allowed ${max_version}")
+    endif()
+
+    message(STATUS
+        "load_package(${name}): version ${version} satisfies the requested range")
+endfunction()
+
+# Resolve the version of the loaded package and validate the requested range.
+function(_loader_check_version name min_version max_version)
+    set(_version "${PKG_RESOLVED_VERSION}")
+    if(NOT _version AND EXISTS "${PKG_PREFIX}/.ready")
+        set(_version "${PKG_VERSION}")
+    endif()
+    if(_version)
+        set_property(GLOBAL PROPERTY "LOADER_PACKAGE_VERSION_${name}" "${_version}")
+    endif()
+    _loader_validate_version("${name}" "${_version}" "${min_version}" "${max_version}")
+endfunction()
+
+function(_loader_load_one name min_version max_version)
+    get_property(_loaded GLOBAL PROPERTY LOADER_LOADED_PACKAGES)
+    if("${name}" IN_LIST _loaded)
+        return()
+    endif()
+
+    _loader_find_recipe("${name}" _recipe)
+    if(NOT _recipe)
+        string(TOUPPER "${name}" _upper)
+        message(STATUS "load_package(${name}): no recipe, trying find_package(${_upper})")
+        find_package(${_upper} QUIET)
+        if(DEFINED ${_upper}_VERSION)
+            set(PKG_RESOLVED_VERSION "${${_upper}_VERSION}")
+        endif()
+        _loader_check_version("${name}" "${min_version}" "${max_version}")
+        _loader_register("${name}")
+        return()
+    endif()
+    get_filename_component(_recipe_dir "${_recipe}" DIRECTORY)
+
+    # Default locations and settings for the package; the recipe may override them.
+    set(PKG_NAME "${name}")
+    set(PKG_PREFIX   "${PACKAGE_CACHE_DIR}/${name}-${TOOLCHAIN_ID}")
+    set(PKG_WORK_DIR "${PACKAGE_CACHE_DIR}/_work/${name}-${TOOLCHAIN_ID}")
+    set(PKG_METHOD "")
+    set(PKG_URLS "")
+    set(PKG_COPY "")
+    set(PKG_TARGETS "")
+    set(PKG_FIND_VARS "")
+    set(PKG_BUILD_SYSTEM "")
+    set(PKG_CMAKE_ARGS "")
+    set(PKG_OPENSSL_TARGET "")
+    set(PKG_EXTRACT_PREFIX "")
+    set(PKG_SOURCE_SUBDIR "")
+    set(PKG_DOWNLOAD_TIMEOUT 300)
+    set(PKG_IMPORT_ONLY "")
+    set(PKG_AUTO_DOWNLOAD "")
+    set(PKG_SEARCH_ROOTS "")
+    set(PKG_LOCATE_HEADER "")
+    set(PKG_LOCATE_GLOBS "")
+    set(PKG_VERSION "")
+    set(PKG_RESOLVED_VERSION "")
+    set(PKG_EXTRACT_PATHS "")
+
+    include("${_recipe}")
+
+    package_platform(_platform)
+    if(EXISTS "${_recipe_dir}/${_platform}.cmake")
+        include("${_recipe_dir}/${_platform}.cmake")
+    endif()
+
+    # 1) Check whether it is already downloaded / available.
+    _loader_package_state("${name}" _state)
+    if(_state STREQUAL "local")
+        message(STATUS "load_package(${name}): using local installation ${_path}")
+    elseif(_state STREQUAL "system")
+        message(STATUS "load_package(${name}): using system libraries")
+    elseif(_state STREQUAL "download")
+        message(STATUS "load_package(${name}): no cache, downloading and building")
+    endif()
+
+    # 2) Not downloaded: ask for a path (JSON table -> auto-discovery -> picker).
+    if(_state STREQUAL "missing")
+        ask_package_path("${name}" _found _path)
+        if(_found)
+            set(_state "local")
+        else()
+            # The picker was canceled: download when possible, otherwise fail.
+            _loader_can_download(_can)
+            if(_can)
+                message(STATUS "load_package(${name}): no path selected, downloading instead")
+                _loader_config_set_package("${name}" "download" "" "fallback")
+                _loader_config_save()
+                set(_state "download")
+            else()
+                message(FATAL_ERROR
+                    "load_package(${name}): ${name} was not found and has no download source.\n"
+                    "  Install it and reconfigure, or add its path to ${PACKAGE_CONFIG_FILE}:\n"
+                    "    \"packages\": { \"${name}\": { \"method\": \"local\", \"path\": \"D:/path/to/${name}\" } }\n"
+                    "  You can also point -DPACKAGE_CONFIG_FILE=<file> at another configuration file.")
+            endif()
+        endif()
+    endif()
+
+    # 3) Import from a local directory, or download when needed.
+    if(_state STREQUAL "local")
+        set(PKG_PREFIX "${_path}")
+        set(PKG_IMPORT_ONLY ON)
+    elseif(_state STREQUAL "download")
+        download_package("${name}")
+    elseif(_state STREQUAL "cache")
+        message(STATUS "load_package(${name}): using cache ${PKG_PREFIX}")
+    endif()
+
+    # 4) Create the imported targets and verify the requested version range.
+    if(NOT COMMAND pkg_${name}_declare)
+        message(FATAL_ERROR "load_package(${name}): missing pkg_${name}_declare()")
+    endif()
+    cmake_language(CALL pkg_${name}_declare)
+    _loader_check_version("${name}" "${min_version}" "${max_version}")
+    _loader_register("${name}")
+    if(PKG_TARGETS)
+        message(STATUS "load_package(${name}): imported targets: ${PKG_TARGETS}")
+    endif()
+    get_property(_resolved_version GLOBAL PROPERTY "LOADER_PACKAGE_VERSION_${name}")
+    if(_resolved_version)
+        message(STATUS "load_package(${name}): ready (version ${_resolved_version})")
+    else()
+        message(STATUS "load_package(${name}): ready")
+    endif()
+endfunction()
+
+# ------------------------------------------------------------
+# Public API
+# ------------------------------------------------------------
+
+# Load a package with a version range:
+#   load_package(<name> <min_version|NONE> <max_version|NONE>)
+# Both bounds are inclusive; NONE disables that bound.
+function(load_package name min_version max_version)
+    if(NOT ARGC EQUAL 3)
+        message(FATAL_ERROR
+            "load_package(): usage: load_package(<name> <min_version|NONE> <max_version|NONE>)")
+    endif()
+    if("${name}" STREQUAL "")
+        message(FATAL_ERROR "load_package(): package name must not be empty")
+    endif()
+
+    foreach(_bound IN ITEMS min_version max_version)
+        if(NOT "${${_bound}}" STREQUAL "NONE"
+           AND NOT "${${_bound}}" MATCHES "^[0-9]+(\\.[0-9]+)*$")
+            message(FATAL_ERROR
+                "load_package(${name}): invalid ${_bound} '${${_bound}}' "
+                "(use NONE or a numeric version such as 1.2.3)")
+        endif()
+    endforeach()
+
+    if(NOT min_version STREQUAL "NONE" AND NOT max_version STREQUAL "NONE"
+       AND min_version VERSION_GREATER max_version)
+        message(FATAL_ERROR
+            "load_package(${name}): minimum version ${min_version} is greater than maximum version ${max_version}")
+    endif()
+
+    # Already loaded: validate the requested range against the stored version.
+    get_property(_loaded GLOBAL PROPERTY LOADER_LOADED_PACKAGES)
+    if("${name}" IN_LIST _loaded)
+        get_property(_known_version GLOBAL PROPERTY "LOADER_PACKAGE_VERSION_${name}")
+        _loader_validate_version("${name}" "${_known_version}" "${min_version}" "${max_version}")
+        return()
+    endif()
+
+    _loader_load_one("${name}" "${min_version}" "${max_version}")
+
+    # Write the latest settings back when a configuration file exists; do not
+    # create one when nothing has been decided.
+    if(EXISTS "${PACKAGE_CONFIG_FILE}")
+        _loader_config_save()
+    endif()
+
+    # Update VS Code IntelliSense from the loaded packages (disable with
+    # GENERATE_INTELLISENSE=OFF).
+    _loader_generate_intellisense()
+endfunction()
+
+# Link the imported targets declared by each package to a target:
+#   link_packages(<target> [PRIVATE|PUBLIC|INTERFACE] <name>...)
+# Packages that have not been loaded yet are loaded first.
+function(link_packages target)
+    if(NOT TARGET "${target}")
+        message(FATAL_ERROR "link_packages(${target}): target does not exist")
+    endif()
+
+    set(_args ${ARGN})
+    set(_visibility PUBLIC)
+    if(_args)
+        list(GET _args 0 _first)
+        if(_first STREQUAL "PRIVATE"
+           OR _first STREQUAL "PUBLIC"
+           OR _first STREQUAL "INTERFACE")
+            set(_visibility "${_first}")
+            list(REMOVE_AT _args 0)
+        endif()
+    endif()
+
+    if(NOT _args)
+        message(FATAL_ERROR "link_packages(${target}): at least one package name is required")
+    endif()
+
+    set(_targets "")
+    foreach(_name IN LISTS _args)
+        get_property(_loaded GLOBAL PROPERTY LOADER_LOADED_PACKAGES)
+        if(NOT "${_name}" IN_LIST _loaded)
+            load_package("${_name}" NONE NONE)
+        endif()
+
+        get_property(_pkg_targets GLOBAL PROPERTY "LOADER_TARGETS_${_name}")
+        if(NOT _pkg_targets)
+            message(FATAL_ERROR
+                "link_packages(${target}): package '${_name}' does not declare PKG_TARGETS\n"
+                "  link its targets directly with target_link_libraries()")
+        endif()
+        list(APPEND _targets ${_pkg_targets})
+    endforeach()
+
+    list(REMOVE_DUPLICATES _targets)
+    target_link_libraries("${target}" ${_visibility} ${_targets})
+endfunction()
+
+# Copy the DLLs of loaded packages next to the target's output directory
+# (so double-clicking the exe works on Windows as well).
+function(copy_package_dlls target)
+    if(NOT TARGET "${target}")
+        message(FATAL_ERROR "copy_package_dlls(${target}): target does not exist")
+    endif()
+
+    get_target_property(_type "${target}" TYPE)
+    if(_type STREQUAL "INTERFACE_LIBRARY")
+        return()
+    endif()
+
+    get_property(_dlls GLOBAL PROPERTY PACKAGE_DLLS)
+    if(NOT _dlls)
+        return()
+    endif()
+
+    add_custom_command(TARGET "${target}" POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                ${_dlls}
+                "$<TARGET_FILE_DIR:${target}>"
+        COMMENT "Copying package DLLs to $<TARGET_FILE_DIR:${target}>")
+endfunction()
