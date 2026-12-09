@@ -19,6 +19,22 @@ set(PKG_CMAKE_ARGS
 set(PKG_URLS
     "https://github.com/facebook/zstd/releases/download/v1.5.6/zstd-1.5.6.tar.gz")
 
+# Version of an install root; used before the package is declared so that an
+# auto-discovered install outside the requested range can be rejected early.
+function(pkg_zstd_version root out)
+    set(${out} "" PARENT_SCOPE)
+    _loader_version_from_file("${root}/include/zstd.h"
+        "ZSTD_VERSION_MAJOR[ \t]+([0-9]+)" _major)
+    _loader_version_from_file("${root}/include/zstd.h"
+        "ZSTD_VERSION_MINOR[ \t]+([0-9]+)" _minor)
+    _loader_version_from_file("${root}/include/zstd.h"
+        "ZSTD_VERSION_RELEASE[ \t]+([0-9]+)" _release)
+    if(NOT "${_major}" STREQUAL "" AND NOT "${_minor}" STREQUAL "" AND
+       NOT "${_release}" STREQUAL "")
+        set(${out} "${_major}.${_minor}.${_release}" PARENT_SCOPE)
+    endif()
+endfunction()
+
 function(pkg_zstd_declare)
     if(TARGET zstd::libzstd)
         return()

@@ -30,6 +30,20 @@ set(PKG_URLS
     "https://github.com/boostorg/boost/releases/download/boost-1.86.0/boost-1.86.0-b2-nodocs.tar.xz"
     "https://archives.boost.io/release/1.86.0/source/boost_1_86_0.zip")
 
+# Version of an install root; used before the package is declared so that an
+# auto-discovered install outside the requested range can be rejected early.
+function(pkg_boost_version root out)
+    set(${out} "" PARENT_SCOPE)
+    _loader_version_from_file("${root}/include/boost/version.hpp"
+        "BOOST_VERSION[ \t]+([0-9]+)" _number)
+    if(NOT "${_number}" STREQUAL "")
+        math(EXPR _major "${_number} / 100000")
+        math(EXPR _minor "(${_number} / 100) % 1000")
+        math(EXPR _patch "${_number} % 100")
+        set(${out} "${_major}.${_minor}.${_patch}" PARENT_SCOPE)
+    endif()
+endfunction()
+
 function(pkg_boost_declare)
     if(TARGET Boost::headers)
         return()

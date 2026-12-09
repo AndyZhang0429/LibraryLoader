@@ -53,7 +53,11 @@ cmake --build build
 ./build/loader_demo.exe
 ```
 
-The first configure downloads and builds six packages, which takes a while. `vulkan` uses the locally installed SDK: it has no download source, so the SDK must be present (`VULKAN_SDK`) or selected in the picker.
+The first configure downloads and builds seventeen packages (ICU and curl are the
+slowest), which takes a while. `vulkan` uses the locally installed SDK: it has no
+download source, so the SDK must be present (`VULKAN_SDK`) or selected in the
+picker. `qt6`, `opencv` and `cuda` also have local-SDK recipes but are not part of
+the demo build.
 
 With a multi-config generator (for example Visual Studio), the executable is written to `build/<Config>/loader_demo.exe`.
 
@@ -64,7 +68,7 @@ For each `load_package(<name> <min> <max>)` call, the loader runs:
 1. **Prerequisites**: load every package listed by `PKG_DEPENDS` (transitive, from the preprocessed graph)
 2. **Already downloaded**: `<PACKAGE_CACHE_DIR>/<name>-<toolchain>/.ready` exists -> import it directly
 3. **JSON table**: a `local` path is stored in `library-loader.json` -> use it
-4. **Auto-discovery**: scan vcpkg, MSYS2, `CMAKE_PREFIX_PATH`, `CONDA_PREFIX` and recipe-specific directories
+4. **Auto-discovery**: scan vcpkg, MSYS2, `CMAKE_PREFIX_PATH`, `CONDA_PREFIX` and recipe-specific directories; a discovered install outside the requested range is rejected and the picker asks for another directory
 5. **Directory picker**: still not found -> show a folder picker
 6. **Picker canceled (returns 0)**:
    - the recipe has a download source (`PKG_URLS`, or `PKG_AUTO_DOWNLOAD ON`) -> download and build
@@ -82,6 +86,9 @@ For each `load_package(<name> <min> <max>)` call, the loader runs:
 - For cached or downloaded packages the recipe version (`PKG_VERSION`) is used, unless the imported headers report a different version
 - For local installs the version is read from the installed headers where possible (OpenSSL, Boost, zlib, nghttp2, zstd, Vulkan); local brotli installs cannot be version-checked, so bounds cause an error
 - When the selected install is out of range, configuration fails; adjust the range or select another install
+- A recipe may provide `pkg_<name>_version(<root> <out>)`; auto-discovered installs are then checked
+  before they are declared, and an out-of-range one reopens the picker instead of failing the
+  configure (`PACKAGE_PROMPT=OFF` keeps the hard error for CI)
 - `NONE NONE` disables verification
 
 ## Package dependencies
@@ -293,22 +300,48 @@ Installs the target, package DLLs and optional extra files into the install root
 | `OPENSSL_SOURCE_VERSION` | `3.5.0` | OpenSSL version used when building from source |
 | `BOOST_LIBS` | `system;filesystem;program_options;regex;thread;chrono;date_time;atomic;serialization` | Boost libraries compiled by `b2` (semicolon-separated, or `all`); the runtime link matches `STATIC_RUNTIME` |
 | `ARIA2C` | auto-detected | aria2c executable used to accelerate downloads |
-| `PERL` / `MAKE_PROGRAM` | auto-detected | Used when building OpenSSL from source |
+| `PERL` / `MAKE_PROGRAM` | auto-detected | Used when building OpenSSL and ICU from source |
 
 > `PACKAGE_CACHE_DIR`, `PACKAGE_DIRS`, `TOOLCHAIN_ID` and `PACKAGE_PROMPT` are best set before
 > `include(LibraryLoader.cmake)`; they can also be written to the `settings` block of `library-loader.json`.
 
 ## Package recipes
 
-Built-in recipes: `openssl`, `boost`, `zlib`, `nghttp2`, `brotli`, `zstd`, `vulkan`.
-`vulkan` uses the locally installed official SDK (`VULKAN_SDK` or the picker); it has no download source, so canceling the picker fails immediately.
+Built-in recipes (downloaded and built from source unless noted):
+
+- core: `openssl`, `boost`, `zlib`, `nghttp2`, `brotli`, `zstd`
+- general purpose: `fmt`, `spdlog`, `nlohmann_json`, `lz4`, `libuv`, `cares`, `pcre2`, `icu`, `yaml-cpp`, `mbedtls`
+- math: `gmp`, `mpfr`, `mpc`
+- compression and archives: `xz`, `libarchive`
+- graphics and fonts: `glfw`, `sdl2`, `glm`, `libpng`, `libjpeg-turbo`, `freetype`, `harfbuzz`
+- with dependencies: `libssh2` (`openssl`), `curl` (`openssl`, `zlib`, `zstd`, `brotli`, `nghttp2`), `mpfr` (`gmp`), `mpc` (`mpfr`), `libpng` (`zlib`)
+- local only, no download source: `vulkan`, `qt6`, `opencv`, `cuda`, `sqlite3`, `bzip2`
+
+`libssh2`, `curl`, `mpfr` and `mpc` are the reference for `PKG_DEPENDS`: loading
+them loads and declares their prerequisites first, and their build steps receive
+the install prefix of every prerequisite (for example `OPENSSL_ROOT_DIR` or
+`--with-gmp-include=`).
+
+`vulkan`, `qt6`, `opencv` and `cuda` are installed by their vendors. When one is
+missing the picker asks for the SDK root and the choice is stored in
+`library-loader.json`; canceling the picker fails with instructions instead of
+downloading. `qt6` imports `QT6_COMPONENTS` (`Core;Gui;Widgets` by default),
+`opencv` imports `OPENCV_COMPONENTS` (`core;imgproc;imgcodecs`) and `cuda`
+imports `CUDA_COMPONENTS` (`cudart`). Qt runtime plugins are not covered by
+`register_package_dlls()`; deploy them with `windeployqt`.
+
+`icu`, `gmp`, `mpfr`, `mpc` and `xz` build with their own configure script and
+makefiles (`PKG_BUILD_SYSTEM make` plus `PKG_CONFIGURE_COMMAND`); on Windows that
+needs an MSYS2/MinGW environment with `bash` and GNU `make` on `PATH` (or
+`-DMAKE_PROGRAM=...`).
 
 Each package lives in `cmake/packages/<name>/package.cmake` and may declare:
 
 | Field | Description |
 | --- | --- |
 | `PKG_URLS` | Archive URLs tried in order (original URLs only; mirrors are added by the library) |
-| `PKG_BUILD_SYSTEM` | `cmake`, `openssl` or `boost`; enables a source build |
+| `PKG_BUILD_SYSTEM` | `cmake`, `make`, `openssl` or `boost`; enables a source build |
+| `PKG_CONFIGURE_COMMAND` | Configure command for `PKG_BUILD_SYSTEM make` (a CMake list; run from the source directory, so it can use `${PKG_PREFIX}`) |
 | `PKG_CMAKE_ARGS` | Extra arguments passed to CMake |
 | `PKG_SOURCE_SUBDIR` | Subdirectory containing CMakeLists.txt (for example `build/cmake` for zstd) |
 | `PKG_COPY` | Copy map for prebuilt archives, default `include;lib;bin`, supports `src=dst` |
@@ -329,6 +362,15 @@ A recipe should also set `PKG_VERSION` to the version it provides. Its
 `pkg_<name>_declare()` may set `PKG_RESOLVED_VERSION` in `PARENT_SCOPE` to the version
 actually imported (for example read from a local header); `load_package()` uses that
 value for range checks and falls back to `PKG_VERSION` for cached/downloaded packages.
+
+A recipe may also provide `pkg_<name>_version(<root> <out>)`: it reports the version
+of an install root without declaring it, so `load_package()` can reject an
+auto-discovered install outside the requested range and show the picker before any
+imported target is created.
+
+> When assembling a version from several header macros, never test a component with
+> `if(<component>)`: `0` is a false constant in CMake, so `1.17.0` would look like an
+> unknown version. Compare against `""` instead.
 
 A recipe must implement:
 
@@ -390,6 +432,7 @@ A successfully downloaded archive is kept in `<PACKAGE_CACHE_DIR>/_work/<name>-<
 - CMake 3.20 or newer
 - Compilers: MinGW-w64, MSVC, GCC/Clang (Linux/macOS)
 - Perl and make when building OpenSSL from source (`mingw32-make` on MinGW)
+- bash and GNU make (for example MSYS2) when building ICU from source
 - The directory picker uses the bundled Windows PowerShell / WinForms; other platforms skip it
 - Optional: [aria2c](https://aria2.github.io/) for faster downloads
 

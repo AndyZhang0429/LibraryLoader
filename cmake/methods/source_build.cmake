@@ -1,10 +1,12 @@
 # Source install: download -> extract -> build -> install into PKG_PREFIX.
 #
 # Recipe fields:
-#   PKG_BUILD_SYSTEM   cmake | openssl | boost
+#   PKG_BUILD_SYSTEM   cmake | make | openssl | boost
 #   PKG_CMAKE_ARGS     extra arguments passed to CMake
-#   PKG_SOURCE_SUBDIR  subdirectory containing CMakeLists.txt (optional, e.g.
-#                      build/cmake for zstd)
+#   PKG_CONFIGURE_COMMAND  configure command for make builds (CMake list,
+#                      executed in the source directory; may use ${PKG_PREFIX})
+#   PKG_SOURCE_SUBDIR  subdirectory containing CMakeLists.txt/Makefile (optional,
+#                      e.g. build/cmake for zstd, icu4c/source for ICU)
 #   PKG_OPENSSL_TARGET set by packages/<name>/<platform>.cmake
 #   PKG_EXTRACT_PREFIX root directory inside the archive (optional)
 #   BOOST_LIBS         Boost libraries passed to b2 (boost builds only)
@@ -20,6 +22,15 @@ function(pkg_source_build name)
         set(_src "${_root}")
         if(PKG_SOURCE_SUBDIR)
             set(_src "${_root}/${PKG_SOURCE_SUBDIR}")
+            if(NOT IS_DIRECTORY "${_src}")
+                # A layout change between versions is the usual cause; show the
+                # alternatives instead of letting CMake fail on a missing path.
+                file(GLOB_RECURSE _cmake_files "${_root}/CMakeLists.txt")
+                message(FATAL_ERROR
+                    "pkg_source_build(${name}): PKG_SOURCE_SUBDIR '${PKG_SOURCE_SUBDIR}' not found\n"
+                    "  extracted to: ${_root}\n"
+                    "  CMakeLists.txt found at:\n    ${_cmake_files}")
+            endif()
         endif()
 
         message(STATUS "pkg_source_build(${name}): configuring with CMake")
@@ -323,6 +334,86 @@ function(pkg_source_build name)
             endforeach()
         endif()
 
+        string(TIMESTAMP _phase_end "%s")
+        math(EXPR _phase_elapsed "${_phase_end} - ${_phase_start}")
+        message(STATUS "pkg_source_build(${name}): installed in ${_phase_elapsed}s")
+
+    elseif(PKG_BUILD_SYSTEM STREQUAL "make")
+        # Makefile-based projects (ICU): the recipe provides the configure
+        # command (PKG_CONFIGURE_COMMAND), then make and make install run in the
+        # source directory.
+        set(_src "${_root}")
+        if(PKG_SOURCE_SUBDIR)
+            set(_src "${_root}/${PKG_SOURCE_SUBDIR}")
+        endif()
+
+        if(PKG_CONFIGURE_COMMAND)
+            message(STATUS "pkg_source_build(${name}): configuring (recipe configure command)")
+            string(TIMESTAMP _phase_start "%s")
+            execute_process(
+                COMMAND ${PKG_CONFIGURE_COMMAND}
+                WORKING_DIRECTORY "${_src}"
+                RESULT_VARIABLE _rc
+                OUTPUT_VARIABLE _out
+                ERROR_VARIABLE _err)
+            if(NOT _rc EQUAL 0)
+                message(FATAL_ERROR
+                    "pkg_source_build(${name}): configure failed\n${_out}\n${_err}\n"
+                    "  command: ${PKG_CONFIGURE_COMMAND}")
+            endif()
+            string(TIMESTAMP _phase_end "%s")
+            math(EXPR _phase_elapsed "${_phase_end} - ${_phase_start}")
+            message(STATUS "pkg_source_build(${name}): configured in ${_phase_elapsed}s")
+        elseif(NOT EXISTS "${_src}/Makefile" AND NOT EXISTS "${_src}/makefile")
+            message(FATAL_ERROR
+                "pkg_source_build(${name}): no PKG_CONFIGURE_COMMAND and no Makefile in ${_src}")
+        endif()
+
+        if(MAKE_PROGRAM)
+            set(_make "${MAKE_PROGRAM}")
+        else()
+            find_program(_make NAMES make gmake mingw32-make)
+        endif()
+        if(NOT _make)
+            message(FATAL_ERROR
+                "pkg_source_build(${name}): make not found\n"
+                "  install MSYS2 (make) or pass -DMAKE_PROGRAM=<path>")
+        endif()
+
+        set(_jobs 4)
+        if(DEFINED ENV{NUMBER_OF_PROCESSORS})
+            set(_jobs "$ENV{NUMBER_OF_PROCESSORS}")
+        endif()
+        if(CMAKE_BUILD_PARALLEL_LEVEL)
+            set(_jobs "${CMAKE_BUILD_PARALLEL_LEVEL}")
+        endif()
+
+        message(STATUS "pkg_source_build(${name}): compiling with ${_make} -j${_jobs} (this may take a while)")
+        string(TIMESTAMP _phase_start "%s")
+        execute_process(
+            COMMAND "${_make}" "-j${_jobs}"
+            WORKING_DIRECTORY "${_src}"
+            RESULT_VARIABLE _rc
+            OUTPUT_VARIABLE _out
+            ERROR_VARIABLE _err)
+        if(NOT _rc EQUAL 0)
+            message(FATAL_ERROR "pkg_source_build(${name}): make failed\n${_out}\n${_err}")
+        endif()
+        string(TIMESTAMP _phase_end "%s")
+        math(EXPR _phase_elapsed "${_phase_end} - ${_phase_start}")
+        message(STATUS "pkg_source_build(${name}): compiled in ${_phase_elapsed}s")
+
+        message(STATUS "pkg_source_build(${name}): installing to ${PKG_PREFIX}")
+        string(TIMESTAMP _phase_start "%s")
+        execute_process(
+            COMMAND "${_make}" install
+            WORKING_DIRECTORY "${_src}"
+            RESULT_VARIABLE _rc
+            OUTPUT_VARIABLE _out
+            ERROR_VARIABLE _err)
+        if(NOT _rc EQUAL 0)
+            message(FATAL_ERROR "pkg_source_build(${name}): make install failed\n${_out}\n${_err}")
+        endif()
         string(TIMESTAMP _phase_end "%s")
         math(EXPR _phase_elapsed "${_phase_end} - ${_phase_start}")
         message(STATUS "pkg_source_build(${name}): installed in ${_phase_elapsed}s")

@@ -450,6 +450,9 @@ function(_loader_register name)
     if(PKG_TARGETS)
         set_property(GLOBAL PROPERTY "LOADER_TARGETS_${name}" "${PKG_TARGETS}")
     endif()
+    # Remember where the package lives: recipes of packages that depend on it can
+    # point their build steps at it (for example -DOPENSSL_ROOT_DIR=<prefix>).
+    set_property(GLOBAL PROPERTY "LOADER_PACKAGE_PREFIX_${name}" "${PKG_PREFIX}")
 endfunction()
 
 # ------------------------------------------------------------
@@ -485,6 +488,7 @@ function(download_package name)
     set(PKG_LOCATE_HEADER "")
     set(PKG_LOCATE_GLOBS "")
     set(PKG_EXTRACT_PATHS "")
+    set(PKG_CONFIGURE_COMMAND "")
 
     include("${_recipe}")
 
@@ -612,6 +616,36 @@ function(_loader_version_from_file file pattern out)
     endif()
 endfunction()
 
+# Whether a version falls outside [min, max]; bounds may be "NONE".
+# Non-fatal counterpart of _loader_validate_version(), used before a package is
+# declared.
+function(_loader_version_out_of_range min_version max_version version out)
+    set(${out} FALSE PARENT_SCOPE)
+    if("${min_version}" STREQUAL "NONE" AND "${max_version}" STREQUAL "NONE")
+        return()
+    endif()
+    if(NOT "${min_version}" STREQUAL "NONE" AND version VERSION_LESS min_version)
+        set(${out} TRUE PARENT_SCOPE)
+    elseif(NOT "${max_version}" STREQUAL "NONE" AND version VERSION_GREATER max_version)
+        set(${out} TRUE PARENT_SCOPE)
+    endif()
+endfunction()
+
+# Version of an install root without declaring the package. Recipes may provide
+# pkg_<name>_version(<root> <out>); without it nothing is known and "" is
+# returned, which keeps the old behaviour (accept the discovered path).
+function(_loader_probe_version name root out)
+    set(${out} "" PARENT_SCOPE)
+    if(NOT COMMAND "pkg_${name}_version")
+        return()
+    endif()
+    set(_version "")
+    cmake_language(CALL "pkg_${name}_version" "${root}" _version)
+    if(NOT "${_version}" STREQUAL "")
+        set(${out} "${_version}" PARENT_SCOPE)
+    endif()
+endfunction()
+
 # Validate a resolved version against the requested [min, max] range.
 # Bounds may be "NONE"; the check is skipped when both are NONE.
 function(_loader_validate_version name version min_version max_version)
@@ -693,6 +727,7 @@ function(_loader_load_one name min_version max_version)
     set(PKG_VERSION "")
     set(PKG_RESOLVED_VERSION "")
     set(PKG_EXTRACT_PATHS "")
+    set(PKG_CONFIGURE_COMMAND "")
 
     include("${_recipe}")
 
@@ -718,6 +753,38 @@ function(_loader_load_one name min_version max_version)
     # 2) Not downloaded: ask for a path (JSON table -> auto-discovery -> picker).
     if(_state STREQUAL "missing")
         ask_package_path("${name}" _found _path)
+
+        # An auto-discovered install must satisfy the requested range. Do not
+        # declare it and fail: ask for another directory instead (the picker is
+        # only used when PACKAGE_PROMPT is on; CI keeps the hard error).
+        if(_found AND PACKAGE_PROMPT)
+            get_property(_found_by GLOBAL PROPERTY "LOADER_CFG_${name}_BY")
+            if(_found_by STREQUAL "auto")
+                _loader_probe_version("${name}" "${_path}" _probe_version)
+                while(NOT "${_probe_version}" STREQUAL "")
+                    _loader_version_out_of_range("${min_version}" "${max_version}"
+                        "${_probe_version}" _out_of_range)
+                    if(NOT _out_of_range)
+                        break()
+                    endif()
+
+                    message(STATUS
+                        "load_package(${name}): ${_path} provides version ${_probe_version}, "
+                        "outside the requested range; asking for another directory")
+                    _loader_show_picker("${name}" "${PKG_LOCATE_HEADER}" "${_path}" _picked)
+                    if(NOT _picked)
+                        set(_found 0)
+                        break()
+                    endif()
+
+                    set(_path "${_picked}")
+                    _loader_config_set_package("${name}" "local" "${_path}" "user")
+                    _loader_config_save()
+                    _loader_probe_version("${name}" "${_path}" _probe_version)
+                endwhile()
+            endif()
+        endif()
+
         if(_found)
             set(_state "local")
         else()

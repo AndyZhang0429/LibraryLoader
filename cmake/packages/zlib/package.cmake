@@ -18,6 +18,17 @@ set(PKG_URLS
     "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz"
     "https://zlib.net/zlib-1.3.1.tar.gz")
 
+# Version of an install root; used before the package is declared so that an
+# auto-discovered install outside the requested range can be rejected early.
+function(pkg_zlib_version root out)
+    set(${out} "" PARENT_SCOPE)
+    _loader_version_from_file("${root}/include/zlib.h"
+        "ZLIB_VERSION[ \t]+\"([0-9.]+)\"" _version)
+    if(NOT "${_version}" STREQUAL "")
+        set(${out} "${_version}" PARENT_SCOPE)
+    endif()
+endfunction()
+
 function(pkg_zlib_declare)
     if(TARGET ZLIB::ZLIB)
         return()

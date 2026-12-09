@@ -13,6 +13,8 @@ include("${CMAKE_CURRENT_LIST_DIR}/cmake/LibraryLoader.cmake")
 # The range is inclusive; NONE disables a bound. Downloadable packages are
 # fetched and built into 3rdparty/ on first configure, while vulkan uses the
 # locally installed SDK (no download source; a picker appears when missing).
+# Packages that declare PKG_DEPENDS (libssh2, curl) load their prerequisites
+# first automatically.
 load_package(vulkan NONE NONE)
 load_package(openssl 3.0 NONE)
 load_package(boost 1.80 NONE)
@@ -21,10 +23,26 @@ load_package(nghttp2 1.50 NONE)
 load_package(brotli NONE NONE)   # brotli has no configure-time version macro
 load_package(zstd 1.5 2.0)
 
+# Built on top of the core packages above.
+load_package(fmt 12 NONE)
+load_package(spdlog 1.17 NONE)
+load_package(nlohmann_json 3.12 NONE)
+load_package(lz4 1.11 NONE)
+load_package(libuv 1.53 NONE)
+load_package(cares 1.34 NONE)
+load_package(pcre2 10.40 NONE)
+load_package(libssh2 1.11 NONE)
+load_package(curl 8 NONE)
+load_package(icu 70 NONE)
+load_package(gmp 6.2 NONE)
+
 add_executable(loader_demo example/main.cpp)
 
 # Link by package name instead of remembering imported target names.
-link_packages(loader_demo openssl boost zlib nghttp2 brotli zstd)
+link_packages(loader_demo PRIVATE
+    openssl boost zlib nghttp2 brotli zstd
+    fmt spdlog nlohmann_json lz4 libuv cares pcre2
+    libssh2 curl icu gmp)
 copy_package_dlls(loader_demo)
 apply_warnings(loader_demo)
 install_layout(loader_demo)

@@ -26,6 +26,26 @@ set(PKG_URLS
     "https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_SOURCE_VERSION}/openssl-${OPENSSL_SOURCE_VERSION}.tar.gz"
     "https://www.openssl.org/source/openssl-${OPENSSL_SOURCE_VERSION}.tar.gz")
 
+# OpenSSL 3 headers expose OPENSSL_VERSION_STR; older ones only have the
+# version text with a trailing build date ("OpenSSL 1.1.1w  11 Sep 2023").
+function(_pkg_openssl_version_from_header include_dir out)
+    set(_version "")
+    _loader_version_from_file("${include_dir}/openssl/opensslv.h"
+        "OPENSSL_VERSION_STR[ \t]+\"([0-9.]+)\"" _version)
+    if("${_version}" STREQUAL "")
+        _loader_version_from_file("${include_dir}/openssl/opensslv.h"
+            "OPENSSL_VERSION_TEXT[ \t]+\"OpenSSL ([0-9]+\\.[0-9]+\\.[0-9]+)" _version)
+    endif()
+    set(${out} "${_version}" PARENT_SCOPE)
+endfunction()
+
+# Version of an install root; used before the package is declared so that an
+# auto-discovered install outside the requested range can be rejected early.
+function(pkg_openssl_version root out)
+    _pkg_openssl_version_from_header("${root}/include" _version)
+    set(${out} "${_version}" PARENT_SCOPE)
+endfunction()
+
 function(pkg_openssl_declare)
     if(TARGET OpenSSL::SSL)
         return()
@@ -47,10 +67,7 @@ function(pkg_openssl_declare)
     if(OPENSSL_VERSION)
         set(PKG_RESOLVED_VERSION "${OPENSSL_VERSION}" PARENT_SCOPE)
     elseif(OPENSSL_INCLUDE_DIR)
-        _loader_version_from_file(
-            "${OPENSSL_INCLUDE_DIR}/openssl/opensslv.h"
-            "OPENSSL_VERSION_TEXT[ \t]+\"OpenSSL ([0-9]+\\.[0-9]+\\.[0-9]+)\""
-            _openssl_version)
+        _pkg_openssl_version_from_header("${OPENSSL_INCLUDE_DIR}" _openssl_version)
         if(_openssl_version)
             set(PKG_RESOLVED_VERSION "${_openssl_version}" PARENT_SCOPE)
         endif()
