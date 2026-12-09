@@ -310,12 +310,13 @@ Installs the target, package DLLs and optional extra files into the install root
 Built-in recipes (downloaded and built from source unless noted):
 
 - core: `openssl`, `boost`, `zlib`, `nghttp2`, `brotli`, `zstd`
-- general purpose: `fmt`, `spdlog`, `nlohmann_json`, `lz4`, `libuv`, `cares`, `pcre2`, `icu`, `yaml-cpp`, `mbedtls`
+- general purpose: `fmt`, `spdlog`, `nlohmann_json`, `simdjson`, `lz4`, `libuv`, `cares`, `pcre2`, `icu`, `yaml-cpp`, `mbedtls`, `libsodium`
 - math: `gmp`, `mpfr`, `mpc`
 - compression and archives: `xz`, `libarchive`
 - graphics and fonts: `glfw`, `sdl2`, `glm`, `libpng`, `libjpeg-turbo`, `freetype`, `harfbuzz`
+- header-only: `imgui`, `stb`, `cli11`, `doctest`, `tomlplusplus`, `catch2` (installed by the `headers` method)
 - with dependencies: `libssh2` (`openssl`), `curl` (`openssl`, `zlib`, `zstd`, `brotli`, `nghttp2`), `mpfr` (`gmp`), `mpc` (`mpfr`), `libpng` (`zlib`)
-- local only, no download source: `vulkan`, `qt6`, `opencv`, `cuda`, `sqlite3`, `bzip2`
+- local only, no download source: `vulkan`, `qt6`, `opencv`, `cuda`, `sqlite3`, `bzip2`, `protobuf`
 
 `libssh2`, `curl`, `mpfr` and `mpc` are the reference for `PKG_DEPENDS`: loading
 them loads and declares their prerequisites first, and their build steps receive
@@ -330,10 +331,17 @@ downloading. `qt6` imports `QT6_COMPONENTS` (`Core;Gui;Widgets` by default),
 imports `CUDA_COMPONENTS` (`cudart`). Qt runtime plugins are not covered by
 `register_package_dlls()`; deploy them with `windeployqt`.
 
-`icu`, `gmp`, `mpfr`, `mpc` and `xz` build with their own configure script and
-makefiles (`PKG_BUILD_SYSTEM make` plus `PKG_CONFIGURE_COMMAND`); on Windows that
-needs an MSYS2/MinGW environment with `bash` and GNU `make` on `PATH` (or
-`-DMAKE_PROGRAM=...`).
+`icu`, `gmp`, `mpfr`, `mpc`, `xz` and `libsodium` build with their own configure
+script and makefiles (`PKG_BUILD_SYSTEM make` plus `PKG_CONFIGURE_COMMAND`); on
+Windows that needs an MSYS2/MinGW environment with `bash` and GNU `make` on `PATH`
+(or `-DMAKE_PROGRAM=...`).
+
+Header-only packages use `PKG_METHOD headers` with a `PKG_HEADERS` copy list: the
+archive is downloaded and extracted, then the listed files/directories (with
+`src=dst` and glob support) are copied into the package cache. `imgui`, `stb`,
+`cli11` and `doctest` are built this way; the application compiles the `.cpp`
+files of `imgui` itself, and `stb`'s implementation is enabled with
+`STB_IMAGE_IMPLEMENTATION` as usual.
 
 Each package lives in `cmake/packages/<name>/package.cmake` and may declare:
 
@@ -356,7 +364,8 @@ Each package lives in `cmake/packages/<name>/package.cmake` and may declare:
 | `PKG_TARGETS` | Imported targets provided by the package, used by `link_packages()` |
 | `PKG_DEPENDS` | Packages loaded before this one (semicolon-separated names, no version range); resolved by the dependency graph |
 | `PKG_DOWNLOAD_TIMEOUT` | Download timeout in seconds, default 300 |
-| `PKG_METHOD` | Explicit install method (usually unnecessary; inferred from the recipe) |
+| `PKG_METHOD` | Explicit install method (usually unnecessary; inferred from the recipe); `headers` installs a header-only archive without building |
+| `PKG_HEADERS` | Copy list for `PKG_METHOD headers`: `src` or `src=dst` relative to the archive root; plain paths are installed under `include/`, globs are expanded |
 
 A recipe should also set `PKG_VERSION` to the version it provides. Its
 `pkg_<name>_declare()` may set `PKG_RESOLVED_VERSION` in `PARENT_SCOPE` to the version

@@ -489,6 +489,7 @@ function(download_package name)
     set(PKG_LOCATE_GLOBS "")
     set(PKG_EXTRACT_PATHS "")
     set(PKG_CONFIGURE_COMMAND "")
+    set(PKG_HEADERS "")
 
     include("${_recipe}")
 
@@ -555,7 +556,8 @@ function(_loader_package_state name out)
         return()
     endif()
 
-    if(PKG_METHOD STREQUAL "prebuilt" OR PKG_METHOD STREQUAL "source_build")
+    if(PKG_METHOD STREQUAL "prebuilt" OR PKG_METHOD STREQUAL "source_build"
+       OR PKG_METHOD STREQUAL "headers")
         set(${out} "download" PARENT_SCOPE)
         return()
     endif()
@@ -728,6 +730,7 @@ function(_loader_load_one name min_version max_version)
     set(PKG_RESOLVED_VERSION "")
     set(PKG_EXTRACT_PATHS "")
     set(PKG_CONFIGURE_COMMAND "")
+    set(PKG_HEADERS "")
 
     include("${_recipe}")
 

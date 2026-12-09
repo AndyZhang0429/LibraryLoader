@@ -36,6 +36,10 @@ load_package(curl 8 NONE)
 load_package(icu 70 NONE)
 load_package(gmp 6.2 NONE)
 
+# Graphics stack used by the test program below.
+load_package(glfw 3.4 NONE)
+load_package(glm 1.0 NONE)
+
 add_executable(loader_demo example/main.cpp)
 
 # Link by package name instead of remembering imported target names.
@@ -46,3 +50,10 @@ link_packages(loader_demo PRIVATE
 copy_package_dlls(loader_demo)
 apply_warnings(loader_demo)
 install_layout(loader_demo)
+
+# Graphics smoke test: GLM math + GLFW window + Vulkan instance.
+add_executable(test_graphics example/test/test_graphics.cpp)
+link_packages(test_graphics PRIVATE glfw glm vulkan)
+copy_package_dlls(test_graphics)
+apply_warnings(test_graphics)
+install_layout(test_graphics)
