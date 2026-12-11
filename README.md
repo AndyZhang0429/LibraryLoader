@@ -315,9 +315,10 @@ Built-in recipes (downloaded and built from source unless noted):
 - math: `gmp`, `mpfr`, `mpc`
 - compression and archives: `xz`, `libarchive`
 - graphics and fonts: `glfw`, `sdl2`, `glm`, `libpng`, `libjpeg-turbo`, `freetype`, `harfbuzz`
+- audio: `openal`
 - header-only: `imgui`, `stb`, `cli11`, `doctest`, `tomlplusplus`, `catch2` (installed by the `headers` method)
 - with dependencies: `libssh2` (`openssl`), `curl` (`openssl`, `zlib`, `zstd`, `brotli`, `nghttp2`), `mpfr` (`gmp`), `mpc` (`mpfr`), `libpng` (`zlib`)
-- local only, no download source: `vulkan`, `qt6`, `opencv`, `cuda`, `sqlite3`, `bzip2`, `protobuf`
+- local only, no download source: `vulkan`, `qt6`, `opencv`, `cuda`, `opencl`, `sqlite3`, `bzip2`, `protobuf`
 
 `libssh2`, `curl`, `mpfr` and `mpc` are the reference for `PKG_DEPENDS`: loading
 them loads and declares their prerequisites first, and their build steps receive
