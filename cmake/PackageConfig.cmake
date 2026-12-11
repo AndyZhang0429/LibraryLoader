@@ -80,19 +80,37 @@ set_property(GLOBAL PROPERTY LOADER_CFG_SETTING_SPECS "${_LOADER_SETTING_SPECS}"
 # In-memory configuration model
 # ------------------------------------------------------------
 
-function(_loader_config_set_package name method path by)
+# Stored key of a package: the existing entry when the name differs only in
+# case, otherwise the name itself.
+function(_loader_config_stored_key name out)
     get_property(_pkgs GLOBAL PROPERTY LOADER_CFG_PACKAGES)
-    if(NOT "${name}" IN_LIST _pkgs)
-        set_property(GLOBAL APPEND PROPERTY LOADER_CFG_PACKAGES "${name}")
+    string(TOLOWER "${name}" _name_lower)
+    set(_stored "${name}")
+    foreach(_pkg IN LISTS _pkgs)
+        string(TOLOWER "${_pkg}" _pkg_lower)
+        if(_pkg_lower STREQUAL _name_lower)
+            set(_stored "${_pkg}")
+            break()
+        endif()
+    endforeach()
+    set(${out} "${_stored}" PARENT_SCOPE)
+endfunction()
+
+function(_loader_config_set_package name method path by)
+    _loader_config_stored_key("${name}" _stored)
+    get_property(_pkgs GLOBAL PROPERTY LOADER_CFG_PACKAGES)
+    if(NOT "${_stored}" IN_LIST _pkgs)
+        set_property(GLOBAL APPEND PROPERTY LOADER_CFG_PACKAGES "${_stored}")
     endif()
-    set_property(GLOBAL PROPERTY "LOADER_CFG_${name}_METHOD" "${method}")
-    set_property(GLOBAL PROPERTY "LOADER_CFG_${name}_PATH" "${path}")
-    set_property(GLOBAL PROPERTY "LOADER_CFG_${name}_BY" "${by}")
+    set_property(GLOBAL PROPERTY "LOADER_CFG_${_stored}_METHOD" "${method}")
+    set_property(GLOBAL PROPERTY "LOADER_CFG_${_stored}_PATH" "${path}")
+    set_property(GLOBAL PROPERTY "LOADER_CFG_${_stored}_BY" "${by}")
 endfunction()
 
 function(_loader_config_get_package name out_method out_path)
-    get_property(_method GLOBAL PROPERTY "LOADER_CFG_${name}_METHOD")
-    get_property(_path GLOBAL PROPERTY "LOADER_CFG_${name}_PATH")
+    _loader_config_stored_key("${name}" _stored)
+    get_property(_method GLOBAL PROPERTY "LOADER_CFG_${_stored}_METHOD")
+    get_property(_path GLOBAL PROPERTY "LOADER_CFG_${_stored}_PATH")
     set(${out_method} "${_method}" PARENT_SCOPE)
     set(${out_path} "${_path}" PARENT_SCOPE)
 endfunction()
@@ -432,14 +450,43 @@ endfunction()
 # Recipe lookup
 # ------------------------------------------------------------
 
+# Package names are case-insensitive everywhere: a recipe directory matches its
+# name regardless of case ("ICU" finds "icu"), on every platform.
 function(_loader_find_recipe name out)
-    foreach(_dir IN LISTS PACKAGE_DIRS LOADER_PACKAGE_DIR)
-        if(EXISTS "${_dir}/${name}/package.cmake")
-            set(${out} "${_dir}/${name}/package.cmake" PARENT_SCOPE)
-            return()
-        endif()
-    endforeach()
     set(${out} "" PARENT_SCOPE)
+    string(TOLOWER "${name}" _name_lower)
+
+    foreach(_dir IN LISTS PACKAGE_DIRS LOADER_PACKAGE_DIR)
+        if(NOT _dir OR NOT IS_DIRECTORY "${_dir}")
+            continue()
+        endif()
+
+        file(GLOB _entries LIST_DIRECTORIES true "${_dir}/*")
+        foreach(_entry IN LISTS _entries)
+            if(NOT IS_DIRECTORY "${_entry}" OR NOT EXISTS "${_entry}/package.cmake")
+                continue()
+            endif()
+            get_filename_component(_entry_name "${_entry}" NAME)
+            string(TOLOWER "${_entry_name}" _entry_lower)
+            if(_entry_lower STREQUAL _name_lower)
+                set(${out} "${_entry}/package.cmake" PARENT_SCOPE)
+                return()
+            endif()
+        endforeach()
+    endforeach()
+endfunction()
+
+# Real spelling of a package name, taken from its recipe directory. Empty when
+# the package has no recipe (a find_package() fallback keeps the given name).
+function(_loader_canonical_name name out)
+    set(${out} "" PARENT_SCOPE)
+    _loader_find_recipe("${name}" _recipe)
+    if(NOT _recipe)
+        return()
+    endif()
+    get_filename_component(_recipe_dir "${_recipe}" DIRECTORY)
+    get_filename_component(_recipe_name "${_recipe_dir}" NAME)
+    set(${out} "${_recipe_name}" PARENT_SCOPE)
 endfunction()
 
 # ------------------------------------------------------------

@@ -320,6 +320,11 @@ Built-in recipes (downloaded and built from source unless noted):
 - with dependencies: `libssh2` (`openssl`), `curl` (`openssl`, `zlib`, `zstd`, `brotli`, `nghttp2`), `mpfr` (`gmp`), `mpc` (`mpfr`), `libpng` (`zlib`)
 - local only, no download source: `vulkan`, `qt6`, `opencv`, `cuda`, `opencl`, `sqlite3`, `bzip2`, `protobuf`
 
+Package names are case-insensitive everywhere: `load_package(ICU 78 NONE)`,
+`link_packages(app PRIVATE icu)`, `set(PKG_DEPENDS "GMP")`, `package_dependencies(DEPCASE ...)`
+and the keys of `library-loader.json` all refer to the same package and resolve to
+the recipe directory's spelling.
+
 `libssh2`, `curl`, `mpfr` and `mpc` are the reference for `PKG_DEPENDS`: loading
 them loads and declares their prerequisites first, and their build steps receive
 the install prefix of every prerequisite (for example `OPENSSL_ROOT_DIR` or

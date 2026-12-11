@@ -60,6 +60,24 @@ endfunction()
 
 function(pkg_icu_declare)
     if(TARGET icu::uc)
+        # The targets already exist (created by an earlier load or by the
+        # project): report the ones that are there so link_packages() works.
+        set(_existing "")
+        foreach(_component IN ITEMS uc i18n data)
+            if(TARGET icu::${_component})
+                list(APPEND _existing "icu::${_component}")
+            endif()
+        endforeach()
+        set(PKG_TARGETS "${_existing}" PARENT_SCOPE)
+
+        get_target_property(_existing_include icu::uc INTERFACE_INCLUDE_DIRECTORIES)
+        if(_existing_include)
+            _loader_version_from_file("${_existing_include}/unicode/uvernum.h"
+                "U_ICU_VERSION[ \t]+\"([0-9.]+)\"" _existing_version)
+            if(_existing_version)
+                set(PKG_RESOLVED_VERSION "${_existing_version}" PARENT_SCOPE)
+            endif()
+        endif()
         return()
     endif()
 

@@ -686,12 +686,22 @@ function(_loader_check_version name min_version max_version)
 endfunction()
 
 function(_loader_load_one name min_version max_version)
+    # Load the package under the recipe directory's real spelling: otherwise one
+    # package can be registered twice (as ICU and icu) and the second
+    # declaration returns early without any targets.
+    _loader_find_recipe("${name}" _recipe)
+    if(_recipe)
+        _loader_canonical_name("${name}" _canonical_name)
+        if(_canonical_name AND NOT "${_canonical_name}" STREQUAL "${name}")
+            set(name "${_canonical_name}")
+        endif()
+    endif()
+
     get_property(_loaded GLOBAL PROPERTY LOADER_LOADED_PACKAGES)
     if("${name}" IN_LIST _loaded)
         return()
     endif()
 
-    _loader_find_recipe("${name}" _recipe)
     if(NOT _recipe)
         string(TOUPPER "${name}" _upper)
         message(STATUS "load_package(${name}): no recipe, trying find_package(${_upper})")
@@ -852,6 +862,13 @@ function(load_package name min_version max_version)
         message(FATAL_ERROR "load_package(): package name must not be empty")
     endif()
 
+    # Package names are case-insensitive: use the recipe directory's spelling so
+    # "ICU" and "icu" are the same package.
+    _loader_canonical_name("${name}" _canonical_name)
+    if(_canonical_name)
+        set(name "${_canonical_name}")
+    endif()
+
     foreach(_bound IN ITEMS min_version max_version)
         if(NOT "${${_bound}}" STREQUAL "NONE"
            AND NOT "${${_bound}}" MATCHES "^[0-9]+(\\.[0-9]+)*$")
@@ -914,6 +931,12 @@ function(link_packages target)
 
     set(_targets "")
     foreach(_name IN LISTS _args)
+        # Accept any spelling of a package name ("ICU" vs "icu").
+        _loader_canonical_name("${_name}" _canonical_name)
+        if(_canonical_name)
+            set(_name "${_canonical_name}")
+        endif()
+
         get_property(_loaded GLOBAL PROPERTY LOADER_LOADED_PACKAGES)
         if(NOT "${_name}" IN_LIST _loaded)
             load_package("${_name}" NONE NONE)

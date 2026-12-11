@@ -183,9 +183,23 @@ function(_loader_depgraph_build out_file signature platform)
             list(GET _files ${_index} _recipe)
             get_filename_component(_recipe_dir "${_recipe}" DIRECTORY)
 
-            _loader_depgraph_read_depends("${_recipe_dir}" "${platform}" _deps)
-            foreach(_dep IN LISTS _deps)
-                if(NOT "${_dep}" IN_LIST _packages)
+            _loader_depgraph_read_depends("${_recipe_dir}" "${platform}" _deps_raw)
+
+            # Dependency names are case-insensitive; store the recipe's own
+            # spelling so the graph and the loader agree on one name.
+            set(_deps "")
+            foreach(_dep IN LISTS _deps_raw)
+                set(_resolved "")
+                string(TOLOWER "${_dep}" _dep_lower)
+                foreach(_candidate IN LISTS _packages)
+                    string(TOLOWER "${_candidate}" _candidate_lower)
+                    if(_candidate_lower STREQUAL _dep_lower)
+                        set(_resolved "${_candidate}")
+                        break()
+                    endif()
+                endforeach()
+
+                if(NOT _resolved)
                     message(FATAL_ERROR
                         "LibraryLoader: package '${_name}' depends on '${_dep}', "
                         "which has no recipe\n"
@@ -193,8 +207,10 @@ function(_loader_depgraph_build out_file signature platform)
                         "  known packages: ${_packages}\n"
                         "  additional recipe directories: ${PACKAGE_DIRS}")
                 endif()
+                list(APPEND _deps "${_resolved}")
             endforeach()
             if(_deps)
+                list(REMOVE_DUPLICATES _deps)
                 list(LENGTH _deps _dep_count)
                 math(EXPR _edges "${_edges} + ${_dep_count}")
             endif()
@@ -292,6 +308,11 @@ endfunction()
 # Public: <out_var> receives the packages that must be loaded before <name>,
 # in load order (transitive prerequisites, excluding <name> itself).
 function(package_dependencies name out)
+    # Package names are case-insensitive, like load_package().
+    _loader_canonical_name("${name}" _canonical_name)
+    if(_canonical_name)
+        set(name "${_canonical_name}")
+    endif()
     _loader_depgraph_prereqs("${name}" _order)
     set(${out} "${_order}" PARENT_SCOPE)
 endfunction()
