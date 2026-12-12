@@ -316,6 +316,7 @@ Built-in recipes (downloaded and built from source unless noted):
 - compression and archives: `xz`, `libarchive`
 - graphics and fonts: `glfw`, `sdl2`, `glm`, `imgui`, `imguizmo` (depends on `imgui`), `libpng`, `libjpeg-turbo`, `freetype`, `harfbuzz`
 - 3D asset loading: `cgltf`, `ufbx`, `assimp`
+- image codecs: `libjpeg-turbo`, `libjpeg` (IJG reference implementation)
 - audio: `openal`
 - header-only: `stb`, `cgltf`, `cli11`, `doctest`, `tomlplusplus`, `catch2` (installed by the `headers` method)
 - with dependencies: `libssh2` (`openssl`), `curl` (`openssl`, `zlib`, `zstd`, `brotli`, `nghttp2`), `mpfr` (`gmp`), `mpc` (`mpfr`), `libpng` (`zlib`)
