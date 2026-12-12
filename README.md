@@ -312,14 +312,17 @@ Built-in recipes (downloaded and built from source unless noted):
 
 - core: `openssl`, `boost`, `zlib`, `nghttp2`, `brotli`, `zstd`
 - general purpose: `fmt`, `spdlog`, `nlohmann_json`, `simdjson`, `lz4`, `libuv`, `cares`, `pcre2`, `icu`, `yaml-cpp`, `mbedtls`, `libsodium`
-- math: `gmp`, `mpfr`, `mpc`
+- math: `gmp`, `mpfr`, `mpc`, `imath`
 - compression and archives: `xz`, `libarchive`
-- graphics and fonts: `glfw`, `sdl2`, `glm`, `imgui`, `imguizmo` (depends on `imgui`), `libpng`, `libjpeg-turbo`, `freetype`, `harfbuzz`
+- graphics and fonts: `glfw`, `sdl2`, `glm`, `imgui`, `imguizmo` (depends on `imgui`), `freetype`, `harfbuzz`
 - 3D asset loading: `cgltf`, `ufbx`, `assimp`
-- image codecs: `libjpeg-turbo`, `libjpeg` (IJG reference implementation)
-- audio: `openal`
-- header-only: `stb`, `cgltf`, `cli11`, `doctest`, `tomlplusplus`, `catch2` (installed by the `headers` method)
-- with dependencies: `libssh2` (`openssl`), `curl` (`openssl`, `zlib`, `zstd`, `brotli`, `nghttp2`), `mpfr` (`gmp`), `mpc` (`mpfr`), `libpng` (`zlib`)
+- physics and animation: `jolt`, `bullet3`, `ozz-animation`
+- image codecs: `libpng`, `libjpeg-turbo`, `libjpeg` (IJG reference implementation), `libwebp`, `libtiff`, `openexr` (depends on `imath`), `basisu`
+- audio: `openal`, `miniaudio`, `libsndfile`, `opus`, `ogg`, `vorbis` (depends on `ogg`), `flac`
+- scripting, data and concurrency: `lua`, `sol2`, `entt`, `tbb`, `flatbuffers`, `cereal`
+- testing: `googletest`, `benchmark`
+- header-only: `stb`, `cgltf`, `miniaudio`, `sol2`, `entt`, `cereal`, `cli11`, `doctest`, `tomlplusplus`, `catch2` (installed by the `headers` method)
+- with dependencies: `libssh2` (`openssl`), `curl` (`openssl`, `zlib`, `zstd`, `brotli`, `nghttp2`), `mpfr` (`gmp`), `mpc` (`mpfr`), `libpng` (`zlib`), `vorbis` (`ogg`), `openexr` (`imath`)
 - local only, no download source: `vulkan`, `qt6`, `opencv`, `cuda`, `opencl`, `sqlite3`, `bzip2`, `protobuf`
 
 Package names are case-insensitive everywhere: `load_package(ICU 78 NONE)`,
@@ -358,9 +361,9 @@ cache like any other source build. `imgui` is precompiled that way: its headers
 land in `include/`, `libimgui.a` in `lib/`, and the backend headers/sources in
 `imgui/backends` for the application to compile the backend it uses. The release
 tag is used by default; `-DIMGUI_DOCKING=ON` switches to the docking branch and
-`-DIMGUI_SOURCE_VERSION=<tag>` selects another release. `imguizmo` uses the same
-mechanism and declares `PKG_DEPENDS imgui`, so loading it loads and precompiles
-imgui first.
+`-DIMGUI_SOURCE_VERSION=<tag>` selects another release. `imguizmo`, `lua` and
+`basisu` (Basis Universal transcoder) use the same mechanism, and `imguizmo`
+declares `PKG_DEPENDS imgui`, so loading it loads and precompiles imgui first.
 
 Each package lives in `cmake/packages/<name>/package.cmake` and may declare:
 
