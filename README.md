@@ -314,7 +314,7 @@ Built-in recipes (downloaded and built from source unless noted):
 - general purpose: `fmt`, `spdlog`, `nlohmann_json`, `simdjson`, `lz4`, `libuv`, `cares`, `pcre2`, `icu`, `yaml-cpp`, `mbedtls`, `libsodium`
 - math: `gmp`, `mpfr`, `mpc`
 - compression and archives: `xz`, `libarchive`
-- graphics and fonts: `glfw`, `sdl2`, `glm`, `imgui`, `libpng`, `libjpeg-turbo`, `freetype`, `harfbuzz`
+- graphics and fonts: `glfw`, `sdl2`, `glm`, `imgui`, `imguizmo` (depends on `imgui`), `libpng`, `libjpeg-turbo`, `freetype`, `harfbuzz`
 - audio: `openal`
 - header-only: `stb`, `cli11`, `doctest`, `tomlplusplus`, `catch2` (installed by the `headers` method)
 - with dependencies: `libssh2` (`openssl`), `curl` (`openssl`, `zlib`, `zstd`, `brotli`, `nghttp2`), `mpfr` (`gmp`), `mpc` (`mpfr`), `libpng` (`zlib`)
@@ -356,7 +356,9 @@ cache like any other source build. `imgui` is precompiled that way: its headers
 land in `include/`, `libimgui.a` in `lib/`, and the backend headers/sources in
 `imgui/backends` for the application to compile the backend it uses. The release
 tag is used by default; `-DIMGUI_DOCKING=ON` switches to the docking branch and
-`-DIMGUI_SOURCE_VERSION=<tag>` selects another release.
+`-DIMGUI_SOURCE_VERSION=<tag>` selects another release. `imguizmo` uses the same
+mechanism and declares `PKG_DEPENDS imgui`, so loading it loads and precompiles
+imgui first.
 
 Each package lives in `cmake/packages/<name>/package.cmake` and may declare:
 
