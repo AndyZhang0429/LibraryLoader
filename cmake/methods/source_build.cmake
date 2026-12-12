@@ -2,6 +2,8 @@
 #
 # Recipe fields:
 #   PKG_BUILD_SYSTEM   cmake | make | openssl | boost
+#   PKG_CMAKE_TEMPLATE CMakeLists.txt template copied into the source tree for
+#                      projects without their own build system (optional)
 #   PKG_CMAKE_ARGS     extra arguments passed to CMake
 #   PKG_CONFIGURE_COMMAND  configure command for make builds (CMake list,
 #                      executed in the source directory; may use ${PKG_PREFIX})
@@ -31,6 +33,18 @@ function(pkg_source_build name)
                     "  extracted to: ${_root}\n"
                     "  CMakeLists.txt found at:\n    ${_cmake_files}")
             endif()
+        endif()
+
+        # Projects without their own build system (for example Dear ImGui) get a
+        # recipe-provided CMakeLists.txt written into the extracted source.
+        if(PKG_CMAKE_TEMPLATE)
+            if(NOT EXISTS "${PKG_CMAKE_TEMPLATE}")
+                message(FATAL_ERROR
+                    "pkg_source_build(${name}): PKG_CMAKE_TEMPLATE not found: ${PKG_CMAKE_TEMPLATE}")
+            endif()
+            file(READ "${PKG_CMAKE_TEMPLATE}" _cmake_template)
+            file(WRITE "${_src}/CMakeLists.txt" "${_cmake_template}")
+            message(STATUS "pkg_source_build(${name}): generated CMakeLists.txt from ${PKG_CMAKE_TEMPLATE}")
         endif()
 
         message(STATUS "pkg_source_build(${name}): configuring with CMake")

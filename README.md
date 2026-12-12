@@ -314,9 +314,9 @@ Built-in recipes (downloaded and built from source unless noted):
 - general purpose: `fmt`, `spdlog`, `nlohmann_json`, `simdjson`, `lz4`, `libuv`, `cares`, `pcre2`, `icu`, `yaml-cpp`, `mbedtls`, `libsodium`
 - math: `gmp`, `mpfr`, `mpc`
 - compression and archives: `xz`, `libarchive`
-- graphics and fonts: `glfw`, `sdl2`, `glm`, `libpng`, `libjpeg-turbo`, `freetype`, `harfbuzz`
+- graphics and fonts: `glfw`, `sdl2`, `glm`, `imgui`, `libpng`, `libjpeg-turbo`, `freetype`, `harfbuzz`
 - audio: `openal`
-- header-only: `imgui`, `stb`, `cli11`, `doctest`, `tomlplusplus`, `catch2` (installed by the `headers` method)
+- header-only: `stb`, `cli11`, `doctest`, `tomlplusplus`, `catch2` (installed by the `headers` method)
 - with dependencies: `libssh2` (`openssl`), `curl` (`openssl`, `zlib`, `zstd`, `brotli`, `nghttp2`), `mpfr` (`gmp`), `mpc` (`mpfr`), `libpng` (`zlib`)
 - local only, no download source: `vulkan`, `qt6`, `opencv`, `cuda`, `opencl`, `sqlite3`, `bzip2`, `protobuf`
 
@@ -345,10 +345,18 @@ Windows that needs an MSYS2/MinGW environment with `bash` and GNU `make` on `PAT
 
 Header-only packages use `PKG_METHOD headers` with a `PKG_HEADERS` copy list: the
 archive is downloaded and extracted, then the listed files/directories (with
-`src=dst` and glob support) are copied into the package cache. `imgui`, `stb`,
-`cli11` and `doctest` are built this way; the application compiles the `.cpp`
-files of `imgui` itself, and `stb`'s implementation is enabled with
+`src=dst` and glob support) are copied into the package cache. `stb`, `cli11` and
+`doctest` are built this way, and `stb`'s implementation is enabled with
 `STB_IMAGE_IMPLEMENTATION` as usual.
+
+Library packages without a build system of their own (Dear ImGui) use a
+recipe-provided CMakeLists template (`PKG_CMAKE_TEMPLATE`): the method writes it
+into the extracted source tree and builds/installs the library into the package
+cache like any other source build. `imgui` is precompiled that way: its headers
+land in `include/`, `libimgui.a` in `lib/`, and the backend headers/sources in
+`imgui/backends` for the application to compile the backend it uses. The release
+tag is used by default; `-DIMGUI_DOCKING=ON` switches to the docking branch and
+`-DIMGUI_SOURCE_VERSION=<tag>` selects another release.
 
 Each package lives in `cmake/packages/<name>/package.cmake` and may declare:
 
@@ -373,6 +381,7 @@ Each package lives in `cmake/packages/<name>/package.cmake` and may declare:
 | `PKG_DOWNLOAD_TIMEOUT` | Download timeout in seconds, default 300 |
 | `PKG_METHOD` | Explicit install method (usually unnecessary; inferred from the recipe); `headers` installs a header-only archive without building |
 | `PKG_HEADERS` | Copy list for `PKG_METHOD headers`: `src` or `src=dst` relative to the archive root; plain paths are installed under `include/`, globs are expanded |
+| `PKG_CMAKE_TEMPLATE` | CMakeLists.txt template written into the extracted source for projects without their own build system (for example `imgui`) |
 
 A recipe should also set `PKG_VERSION` to the version it provides. Its
 `pkg_<name>_declare()` may set `PKG_RESOLVED_VERSION` in `PARENT_SCOPE` to the version
