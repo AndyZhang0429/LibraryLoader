@@ -489,6 +489,17 @@ function(_loader_canonical_name name out)
     set(${out} "${_recipe_name}" PARENT_SCOPE)
 endfunction()
 
+# Windows path to the form an MSYS/Cygwin shell understands: "D:\x" -> "/d/x".
+# Paths without a drive letter only get forward slashes.
+function(_loader_posix_path input out)
+    string(REPLACE "\\" "/" _path "${input}")
+    if(_path MATCHES "^([A-Za-z]):/(.*)$")
+        string(TOLOWER "${CMAKE_MATCH_1}" _drive)
+        set(_path "/${_drive}/${CMAKE_MATCH_2}")
+    endif()
+    set(${out} "${_path}" PARENT_SCOPE)
+endfunction()
+
 # ------------------------------------------------------------
 # Directory picker (internal)
 # ------------------------------------------------------------

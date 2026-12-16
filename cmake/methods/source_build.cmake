@@ -7,8 +7,10 @@
 #   PKG_CMAKE_ARGS     extra arguments passed to CMake
 #   PKG_CONFIGURE_COMMAND  configure command for make builds (CMake list,
 #                      executed in the source directory; may use ${PKG_PREFIX})
+#   PKG_MAKE_SHELL     bash used to run make for projects whose makefiles need
+#                      POSIX tools (ICU); its /usr/bin is added to PATH
 #   PKG_SOURCE_SUBDIR  subdirectory containing CMakeLists.txt/Makefile (optional,
-#                      e.g. build/cmake for zstd, icu4c/source for ICU)
+#                      e.g. build/cmake for zstd, source for ICU)
 #   PKG_OPENSSL_TARGET set by packages/<name>/<platform>.cmake
 #   PKG_EXTRACT_PREFIX root directory inside the archive (optional)
 #   BOOST_LIBS         Boost libraries passed to b2 (boost builds only)
@@ -361,6 +363,15 @@ function(pkg_source_build name)
             set(_src "${_root}/${PKG_SOURCE_SUBDIR}")
         endif()
 
+        if(NOT IS_DIRECTORY "${_src}")
+            file(GLOB _configure_scripts "${_root}/runConfigureICU")
+            message(FATAL_ERROR
+                "pkg_source_build(${name}): source directory not found: ${_src}\n"
+                "  extracted to: ${_root}\n"
+                "  PKG_SOURCE_SUBDIR: '${PKG_SOURCE_SUBDIR}'\n"
+                "  runConfigureICU found at:\n    ${_configure_scripts}")
+        endif()
+
         if(PKG_CONFIGURE_COMMAND)
             message(STATUS "pkg_source_build(${name}): configuring (recipe configure command)")
             string(TIMESTAMP _phase_start "%s")
@@ -402,10 +413,46 @@ function(pkg_source_build name)
             set(_jobs "${CMAKE_BUILD_PARALLEL_LEVEL}")
         endif()
 
+        # POSIX-style projects (ICU) need a real shell for their makefiles: sh,
+        # sed and mkdir live in the shell's /usr/bin, and the compiler tools in
+        # the compiler directory. Run make through that shell when a recipe
+        # provides one.
+        set(_make_build "${_make}" "-j${_jobs}")
+        set(_make_install "${_make}" "install")
+        if(PKG_MAKE_SHELL)
+            if(NOT EXISTS "${PKG_MAKE_SHELL}")
+                message(FATAL_ERROR
+                    "pkg_source_build(${name}): PKG_MAKE_SHELL not found: ${PKG_MAKE_SHELL}")
+            endif()
+
+            get_filename_component(_make_dir "${_make}" DIRECTORY)
+            get_filename_component(_make_name "${_make}" NAME)
+            _loader_posix_path("${_make_dir}" _make_dir_posix)
+
+            set(_shell_dirs "${_make_dir_posix}")
+            foreach(_compiler IN ITEMS "${CMAKE_C_COMPILER}" "${CMAKE_CXX_COMPILER}")
+                if(_compiler)
+                    get_filename_component(_compiler_dir "${_compiler}" DIRECTORY)
+                    _loader_posix_path("${_compiler_dir}" _compiler_dir_posix)
+                    list(APPEND _shell_dirs "${_compiler_dir_posix}")
+                endif()
+            endforeach()
+            list(REMOVE_DUPLICATES _shell_dirs)
+            string(REPLACE ";" ":" _shell_path "${_shell_dirs}")
+
+            set(_make_posix "${_make_dir_posix}/${_make_name}")
+            set(_make_build
+                "${PKG_MAKE_SHELL}" -c
+                "export PATH='${_shell_path}:/usr/local/bin:/usr/bin:/bin':\"\$PATH\" && exec '${_make_posix}' -j${_jobs}")
+            set(_make_install
+                "${PKG_MAKE_SHELL}" -c
+                "export PATH='${_shell_path}:/usr/local/bin:/usr/bin:/bin':\"\$PATH\" && exec '${_make_posix}' install")
+        endif()
+
         message(STATUS "pkg_source_build(${name}): compiling with ${_make} -j${_jobs} (this may take a while)")
         string(TIMESTAMP _phase_start "%s")
         execute_process(
-            COMMAND "${_make}" "-j${_jobs}"
+            COMMAND ${_make_build}
             WORKING_DIRECTORY "${_src}"
             RESULT_VARIABLE _rc
             OUTPUT_VARIABLE _out
@@ -420,7 +467,7 @@ function(pkg_source_build name)
         message(STATUS "pkg_source_build(${name}): installing to ${PKG_PREFIX}")
         string(TIMESTAMP _phase_start "%s")
         execute_process(
-            COMMAND "${_make}" install
+            COMMAND ${_make_install}
             WORKING_DIRECTORY "${_src}"
             RESULT_VARIABLE _rc
             OUTPUT_VARIABLE _out

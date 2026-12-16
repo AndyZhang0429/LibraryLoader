@@ -346,7 +346,10 @@ imports `CUDA_COMPONENTS` (`cudart`). Qt runtime plugins are not covered by
 `icu`, `gmp`, `mpfr`, `mpc`, `xz` and `libsodium` build with their own configure
 script and makefiles (`PKG_BUILD_SYSTEM make` plus `PKG_CONFIGURE_COMMAND`); on
 Windows that needs an MSYS2/MinGW environment with `bash` and GNU `make` on `PATH`
-(or `-DMAKE_PROGRAM=...`).
+(or `-DMAKE_PROGRAM=...`). ICU adds `PKG_MAKE_SHELL` so make also runs inside
+bash with the shell's own `/usr/bin` tools on `PATH`; its source tarball extracts
+to `icu/source`, which is the `PKG_SOURCE_SUBDIR` the recipe uses. On Windows the
+static ICU target carries `U_STATIC_IMPLEMENTATION` for consumers.
 
 Header-only packages use `PKG_METHOD headers` with a `PKG_HEADERS` copy list: the
 archive is downloaded and extracted, then the listed files/directories (with
@@ -372,6 +375,7 @@ Each package lives in `cmake/packages/<name>/package.cmake` and may declare:
 | `PKG_URLS` | Archive URLs tried in order (original URLs only; mirrors are added by the library) |
 | `PKG_BUILD_SYSTEM` | `cmake`, `make`, `openssl` or `boost`; enables a source build |
 | `PKG_CONFIGURE_COMMAND` | Configure command for `PKG_BUILD_SYSTEM make` (a CMake list; run from the source directory, so it can use `${PKG_PREFIX}`) |
+| `PKG_MAKE_SHELL` | Bash used to run `make` / `make install` for makefiles that need POSIX tools (ICU); its `/usr/bin` and the compiler directory are added to `PATH` |
 | `PKG_CMAKE_ARGS` | Extra arguments passed to CMake |
 | `PKG_SOURCE_SUBDIR` | Subdirectory containing CMakeLists.txt (for example `build/cmake` for zstd) |
 | `PKG_COPY` | Copy map for prebuilt archives, default `include;lib;bin`, supports `src=dst` |
