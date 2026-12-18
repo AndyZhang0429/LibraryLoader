@@ -636,15 +636,17 @@ function(_loader_version_out_of_range min_version max_version version out)
 endfunction()
 
 # Version of an install root without declaring the package. Recipes may provide
-# pkg_<name>_version(<root> <out>); without it nothing is known and "" is
-# returned, which keeps the old behaviour (accept the discovered path).
+# pkg_<ident>_version(<root> <out>) (the package name with '-' replaced by '_');
+# without it nothing is known and "" is returned, which keeps the old behaviour
+# (accept the discovered path).
 function(_loader_probe_version name root out)
     set(${out} "" PARENT_SCOPE)
-    if(NOT COMMAND "pkg_${name}_version")
+    string(MAKE_C_IDENTIFIER "${name}" _ident)
+    if(NOT COMMAND "pkg_${_ident}_version")
         return()
     endif()
     set(_version "")
-    cmake_language(CALL "pkg_${name}_version" "${root}" _version)
+    cmake_language(CALL "pkg_${_ident}_version" "${root}" _version)
     if(NOT "${_version}" STREQUAL "")
         set(${out} "${_version}" PARENT_SCOPE)
     endif()
@@ -833,10 +835,13 @@ function(_loader_load_one name min_version max_version)
     endif()
 
     # 4) Create the imported targets and verify the requested version range.
-    if(NOT COMMAND pkg_${name}_declare)
-        message(FATAL_ERROR "load_package(${name}): missing pkg_${name}_declare()")
+    #    CMake command names cannot hold '-': package names are used as C
+    #    identifiers there (portable-file-dialogs -> pkg_portable_file_dialogs_declare).
+    string(MAKE_C_IDENTIFIER "${name}" _declare_ident)
+    if(NOT COMMAND "pkg_${_declare_ident}_declare")
+        message(FATAL_ERROR "load_package(${name}): missing pkg_${_declare_ident}_declare()")
     endif()
-    cmake_language(CALL pkg_${name}_declare)
+    cmake_language(CALL "pkg_${_declare_ident}_declare")
     _loader_check_version("${name}" "${min_version}" "${max_version}")
     _loader_register("${name}")
     if(PKG_TARGETS)

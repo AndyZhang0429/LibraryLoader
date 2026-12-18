@@ -321,7 +321,8 @@ Built-in recipes (downloaded and built from source unless noted):
 - audio: `openal`, `miniaudio`, `libsndfile`, `opus`, `ogg`, `vorbis` (depends on `ogg`), `flac`
 - scripting, data and concurrency: `lua`, `sol2`, `entt`, `tbb`, `flatbuffers`, `cereal`
 - testing: `googletest`, `benchmark`
-- header-only: `stb`, `cgltf`, `miniaudio`, `sol2`, `entt`, `cereal`, `cli11`, `doctest`, `tomlplusplus`, `catch2` (installed by the `headers` method)
+- dialogs, processes, dynamic loading: `portable-file-dialogs`, `nativefiledialog-extended`, `reproc`, `dylib`
+- header-only: `stb`, `cgltf`, `miniaudio`, `sol2`, `entt`, `cereal`, `portable-file-dialogs`, `dylib`, `cli11`, `doctest`, `tomlplusplus`, `catch2` (installed by the `headers` method)
 - with dependencies: `libssh2` (`openssl`), `curl` (`openssl`, `zlib`, `zstd`, `brotli`, `nghttp2`), `mpfr` (`gmp`), `mpc` (`mpfr`), `libpng` (`zlib`), `vorbis` (`ogg`), `openexr` (`imath`)
 - local only, no download source: `vulkan`, `qt6`, `opencv`, `cuda`, `opencl`, `sqlite3`, `bzip2`, `protobuf`
 
@@ -398,6 +399,9 @@ A recipe should also set `PKG_VERSION` to the version it provides. Its
 `pkg_<name>_declare()` may set `PKG_RESOLVED_VERSION` in `PARENT_SCOPE` to the version
 actually imported (for example read from a local header); `load_package()` uses that
 value for range checks and falls back to `PKG_VERSION` for cached/downloaded packages.
+In command names `-` is replaced by `_` (CMake identifiers):
+`portable-file-dialogs` implements `pkg_portable_file_dialogs_declare()` and
+`pkg_portable_file_dialogs_version()`.
 
 A recipe may also provide `pkg_<name>_version(<root> <out>)`: it reports the version
 of an install root without declaring it, so `load_package()` can reject an
