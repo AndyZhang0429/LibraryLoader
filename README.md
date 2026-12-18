@@ -322,7 +322,7 @@ Built-in recipes (downloaded and built from source unless noted):
 - scripting, data and concurrency: `lua`, `sol2`, `entt`, `tbb`, `flatbuffers`, `cereal`
 - testing: `googletest`, `benchmark`
 - dialogs, processes, dynamic loading: `portable-file-dialogs`, `nativefiledialog-extended`, `reproc`, `dylib`
-- header-only: `stb`, `cgltf`, `miniaudio`, `sol2`, `entt`, `cereal`, `portable-file-dialogs`, `dylib`, `cli11`, `doctest`, `tomlplusplus`, `catch2` (installed by the `headers` method)
+- header-only: `stb`, `cgltf`, `miniaudio`, `sol2`, `entt`, `cereal`, `portable-file-dialogs`, `cli11`, `doctest`, `tomlplusplus`, `catch2` (installed by the `headers` method)
 - with dependencies: `libssh2` (`openssl`), `curl` (`openssl`, `zlib`, `zstd`, `brotli`, `nghttp2`), `mpfr` (`gmp`), `mpc` (`mpfr`), `libpng` (`zlib`), `vorbis` (`ogg`), `openexr` (`imath`)
 - local only, no download source: `vulkan`, `qt6`, `opencv`, `cuda`, `opencl`, `sqlite3`, `bzip2`, `protobuf`
 
