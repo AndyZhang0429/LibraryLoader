@@ -423,10 +423,66 @@ function(_loader_generic_roots out)
     set(${out} "${_roots}" PARENT_SCOPE)
 endfunction()
 
+# True when the root ships a CMake package config for <name> under lib/ or
+# share/ (lib/cmake/<Name>/<Name>Config.cmake, <name>-config.cmake,
+# lib/<name>/cmake/..., share/cmake/...). Such a config file is what MSYS2
+# packages (and CMake-built installs) install, so it is authoritative.
+function(_loader_cmake_config_name_matches config_file name out)
+    get_filename_component(_filename "${config_file}" NAME)
+    string(TOLOWER "${_filename}" _filename)
+    if(NOT _filename MATCHES "config\\.cmake$")
+        set(${out} FALSE PARENT_SCOPE)
+        return()
+    endif()
+
+    # OpenSSLConfig.cmake -> "openssl", fmt-config.cmake -> "fmt"
+    string(REGEX REPLACE "config\\.cmake$" "" _config_name "${_filename}")
+    string(REGEX REPLACE "-$" "" _config_name "${_config_name}")
+    string(TOUPPER "${_config_name}" _normalized)
+    string(REPLACE "-" "_" _normalized "${_normalized}")
+    string(REPLACE "_" "" _normalized "${_normalized}")
+    string(TOUPPER "${name}" _want)
+    string(REPLACE "-" "_" _want "${_want}")
+    string(REPLACE "_" "" _want "${_want}")
+    if(_normalized STREQUAL _want)
+        set(${out} TRUE PARENT_SCOPE)
+    else()
+        set(${out} FALSE PARENT_SCOPE)
+    endif()
+endfunction()
+
+function(_loader_has_cmake_config name root out)
+    set(${out} FALSE PARENT_SCOPE)
+    foreach(_pattern
+            "${root}/lib/cmake/*/*.cmake"
+            "${root}/lib64/cmake/*/*.cmake"
+            "${root}/lib/*/cmake/*.cmake"
+            "${root}/lib/*/cmake/*/*.cmake"
+            "${root}/share/cmake/*/*.cmake")
+        file(GLOB _configs "${_pattern}")
+        foreach(_config IN LISTS _configs)
+            _loader_cmake_config_name_matches("${_config}" "${name}" _match)
+            if(_match)
+                set(${out} TRUE PARENT_SCOPE)
+                return()
+            endif()
+        endforeach()
+    endforeach()
+endfunction()
+
 # Check whether a candidate root looks like a usable package install:
-#   at least one PKG_LOCATE_HEADER location must exist (the value may be a list
-#   of alternatives); when PKG_LOCATE_GLOBS is set, at least one file must match.
+#   - a CMake package config for the package under lib/ or share/ matches, or
+#   - at least one PKG_LOCATE_HEADER location exists (the value may be a list of
+#     alternatives) and, when PKG_LOCATE_GLOBS is set, at least one file matches.
 function(_loader_probe_root root out)
+    if(PKG_NAME)
+        _loader_has_cmake_config("${PKG_NAME}" "${root}" _has_config)
+        if(_has_config)
+            set(${out} TRUE PARENT_SCOPE)
+            return()
+        endif()
+    endif()
+
     set(_ok FALSE)
     foreach(_header IN LISTS PKG_LOCATE_HEADER)
         if(_header AND EXISTS "${root}/${_header}")
