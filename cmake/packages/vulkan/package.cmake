@@ -2,18 +2,22 @@
 # When it is not found, ask_package_path() shows a picker for the SDK root;
 # canceling makes configuration fail (no download is attempted).
 #
-# SDK root layout (official installer):
-#   Include/vulkan/vulkan.h
-#   Lib/vulkan-1.lib
-#   Bin/vulkan-1.dll
-# The VULKAN_SDK environment variable points to this root.
+# Two layouts are recognised:
+#   official SDK : Include/vulkan/vulkan.h, Lib/vulkan-1.lib, Bin/vulkan-1.dll
+#   MSYS2 / MinGW: include/vulkan/vulkan.h, lib/libvulkan-1.dll.a,
+#                  bin/libvulkan-1.dll (vulkan-headers + vulkan-loader packages
+#                  install into the same prefix)
+# The VULKAN_SDK environment variable points to an SDK root.
 
 set(PKG_TARGETS vulkan::vulkan)
 set(PKG_AUTO_DOWNLOAD OFF)
 
 set(PKG_SEARCH_ROOTS "$ENV{VULKAN_SDK}")
-set(PKG_LOCATE_HEADER "Include/vulkan/vulkan.h")
-set(PKG_LOCATE_GLOBS "Lib/vulkan-1.lib" "Lib32/vulkan-1.lib")
+set(PKG_LOCATE_HEADER "Include/vulkan/vulkan.h;include/vulkan/vulkan.h")
+set(PKG_LOCATE_GLOBS
+    "Lib/vulkan-1.lib" "Lib32/vulkan-1.lib"
+    "lib*/libvulkan-1.dll.a" "lib*/libvulkan-1.a" "lib*/vulkan-1.lib"
+    "lib*/libvulkan.dll.a")
 
 # Read the SDK version from vulkan_core.h (VK_HEADER_VERSION_COMPLETE).
 function(_pkg_vulkan_version_from_header header out)
@@ -50,17 +54,31 @@ function(pkg_vulkan_declare)
         set(_lib "")
         foreach(_candidate
                 "${PKG_PREFIX}/Lib/vulkan-1.lib"
-                "${PKG_PREFIX}/lib/vulkan-1.lib")
+                "${PKG_PREFIX}/lib/vulkan-1.lib"
+                "${PKG_PREFIX}/lib/libvulkan-1.dll.a"
+                "${PKG_PREFIX}/lib/libvulkan-1.a"
+                "${PKG_PREFIX}/lib/libvulkan.dll.a")
             if(EXISTS "${_candidate}")
                 set(_lib "${_candidate}")
                 break()
             endif()
         endforeach()
+        if(NOT _lib)
+            file(GLOB _glob_libs
+                "${PKG_PREFIX}/lib*/libvulkan-1.dll.a"
+                "${PKG_PREFIX}/lib*/libvulkan-1.a"
+                "${PKG_PREFIX}/lib*/vulkan-1.lib"
+                "${PKG_PREFIX}/lib*/libvulkan.dll.a")
+            if(_glob_libs)
+                list(GET _glob_libs 0 _lib)
+            endif()
+        endif()
 
         if(NOT _inc OR NOT _lib)
             message(FATAL_ERROR
-                "pkg_vulkan_declare: ${PKG_PREFIX} is not a valid Vulkan SDK root\n"
-                "  expected Include/vulkan/vulkan.h and Lib/vulkan-1.lib\n"
+                "pkg_vulkan_declare: ${PKG_PREFIX} is not a valid Vulkan SDK or MSYS2 root\n"
+                "  expected Include/vulkan/vulkan.h (SDK) or include/vulkan/vulkan.h (MSYS2),\n"
+                "  with Lib/vulkan-1.lib (SDK) or lib/libvulkan-1.dll.a (MSYS2)\n"
                 "  update the vulkan path in library-loader.json")
         endif()
 
@@ -78,8 +96,12 @@ function(pkg_vulkan_declare)
             set(PKG_RESOLVED_VERSION "${_vk_version}" PARENT_SCOPE)
         endif()
 
-        # The SDK ships the loader DLL; System32 usually has one as well.
-        register_package_dlls("${PKG_PREFIX}/Bin/vulkan-1.dll")
+        # The SDK ships Bin/vulkan-1.dll; MSYS2 puts libvulkan-1.dll in bin/.
+        register_package_dlls(
+            "${PKG_PREFIX}/Bin/vulkan-1.dll"
+            "${PKG_PREFIX}/bin/vulkan-1.dll"
+            "${PKG_PREFIX}/bin/libvulkan-1.dll"
+            "${PKG_PREFIX}/Bin/libvulkan-1.dll")
         message(STATUS "load_package(vulkan): ${_lib}")
         return()
     endif()

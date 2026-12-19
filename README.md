@@ -68,7 +68,7 @@ For each `load_package(<name> <min> <max>)` call, the loader runs:
 1. **Prerequisites**: load every package listed by `PKG_DEPENDS` (transitive, from the preprocessed graph)
 2. **Already downloaded**: `<PACKAGE_CACHE_DIR>/<name>-<toolchain>/.ready` exists -> import it directly
 3. **JSON table**: a `local` path is stored in `library-loader.json` -> use it
-4. **Auto-discovery**: scan vcpkg, MSYS2, `CMAKE_PREFIX_PATH`, `CONDA_PREFIX` and recipe-specific directories; a discovered install outside the requested range is rejected and the picker asks for another directory
+4. **Auto-discovery**: scan vcpkg, MSYS2, `CMAKE_PREFIX_PATH`, `CONDA_PREFIX` and recipe-specific directories; a discovered install outside the requested range is rejected and the picker asks for another directory. On Windows the MSYS2 environments (`mingw64`, `ucrt64`, `clang64`, `clangarm64`, `mingw32` under `C:/msys64`, `D:/msys64`, `E:/msys64` or `$MSYS2_ROOT`) are probed with the environment that owns the active compiler first (`$MSYSTEM` as fallback). Recipes accept both MSYS2 and official layouts where they differ, for example `vulkan` (`include/vulkan/vulkan.h` + `lib/libvulkan-1.dll.a`) and `freetype` (`include/freetype2`).
 5. **Directory picker**: still not found -> show a folder picker
 6. **Picker canceled (returns 0)**:
    - the recipe has a download source (`PKG_URLS`, or `PKG_AUTO_DOWNLOAD ON`) -> download and build
@@ -384,7 +384,7 @@ Each package lives in `cmake/packages/<name>/package.cmake` and may declare:
 | `PKG_EXTRACT_PATHS` | Only extract these subtrees from the archive (paths relative to the top-level directory); useful for very large source archives |
 | `PKG_FIND_VARS` | When one of these variables (or the same environment variable) is set, use the system library via `find` |
 | `PKG_SEARCH_ROOTS` | Extra roots scanned by auto-discovery (for example install locations under Program Files) |
-| `PKG_LOCATE_HEADER` | Characteristic header (relative path) used to validate a candidate root; without it the package is not auto-discovered |
+| `PKG_LOCATE_HEADER` | Characteristic header (relative path) used to validate a candidate root, or a `;` list of alternatives (for example `include/freetype/freetype.h;include/freetype2/freetype/freetype.h`); without it the package is not auto-discovered |
 | `PKG_LOCATE_GLOBS` | Library file globs used to validate a candidate root; at least one must match |
 | `PKG_AUTO_DOWNLOAD` | Overrides the default "can download" decision (which is based on `PKG_URLS`) |
 | `PKG_VERSION` | Version provided by the recipe (used for cached/downloaded packages) |
