@@ -347,7 +347,15 @@ imports `CUDA_COMPONENTS` (`cudart`). Qt runtime plugins are not covered by
 `icu`, `gmp`, `mpfr`, `mpc`, `xz` and `libsodium` build with their own configure
 script and makefiles (`PKG_BUILD_SYSTEM make` plus `PKG_CONFIGURE_COMMAND`); on
 Windows that needs an MSYS2/MinGW environment with `bash` and GNU `make` on `PATH`
-(or `-DMAKE_PROGRAM=...`). ICU adds `PKG_MAKE_SHELL` so make also runs inside
+(or `-DMAKE_PROGRAM=...`). The POSIX shell is discovered by `_loader_find_bash()`:
+`PATH`, Git for Windows (registry and the usual install directories), MSYS2/MSYS
+(`MSYS2_ROOT`, environment directories, drive roots), with WSL reported but not
+used because it cannot drive the MSYS makefiles. Autotools scripts — ICU's in
+particular — split paths at spaces, so every path handed to configure/make is
+space-free: a shell, compiler or cache path containing spaces is mapped through
+its 8.3 short name or, when that is unavailable, a `subst` virtual drive created
+for the build and removed afterwards; the inherited `PATH` only keeps entries
+without spaces. ICU adds `PKG_MAKE_SHELL` so make also runs inside
 bash with the shell's own `/usr/bin` tools on `PATH`; its source tarball extracts
 to `icu/source`, which is the `PKG_SOURCE_SUBDIR` the recipe uses. On Windows the
 static ICU target carries `U_STATIC_IMPLEMENTATION` for consumers.

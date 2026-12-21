@@ -10,24 +10,14 @@ set(PKG_URLS
     "https://github.com/tukaani-project/xz/releases/download/v5.6.3/xz-5.6.3.tar.gz"
     "https://tukaani.org/xz/xz-5.6.3.tar.gz")
 
-find_program(_XZ_BASH NAMES bash)
-if(NOT _XZ_BASH)
-    foreach(_candidate
-            "D:/msys64/usr/bin/bash.exe"
-            "C:/msys64/usr/bin/bash.exe"
-            "C:/Program Files/Git/bin/bash.exe")
-        if(EXISTS "${_candidate}")
-            set(_XZ_BASH "${_candidate}")
-            break()
-        endif()
-    endforeach()
-endif()
+_loader_find_bash(_XZ_BASH _XZ_BASH_KIND)
 
 if(_XZ_BASH)
+    _loader_safe_compilers(_XZ_CC _XZ_CXX)
     set(_xz_configure
         "${CMAKE_COMMAND}" -E env
-        "CC=${CMAKE_C_COMPILER}"
-        "CXX=${CMAKE_CXX_COMPILER}"
+        "CC=${_XZ_CC}"
+        "CXX=${_XZ_CXX}"
         "MAKEINFO=true"
         "${_XZ_BASH}" "configure"
         "--prefix=${PKG_PREFIX}"

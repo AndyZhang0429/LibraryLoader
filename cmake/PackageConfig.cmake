@@ -711,3 +711,301 @@ function(ask_package_path name out_ok out_path)
         set(${out_path} "${_picked}" PARENT_SCOPE)
     endif()
 endfunction()
+
+# ------------------------------------------------------------
+# POSIX shell discovery and path safety
+# ------------------------------------------------------------
+
+function(_loader_cmd_exe out)
+    if(DEFINED ENV{ComSpec} AND EXISTS "$ENV{ComSpec}")
+        set(${out} "$ENV{ComSpec}" PARENT_SCOPE)
+    elseif(DEFINED ENV{SystemRoot} AND EXISTS "$ENV{SystemRoot}/System32/cmd.exe")
+        set(${out} "$ENV{SystemRoot}/System32/cmd.exe" PARENT_SCOPE)
+    else()
+        set(${out} "cmd" PARENT_SCOPE)
+    endif()
+endfunction()
+
+# Classify a bash executable: git, msys2, msys, wsl or other.
+function(_loader_bash_kind bash out)
+    file(TO_CMAKE_PATH "${bash}" _bash)
+    string(TOLOWER "${_bash}" _bash)
+    if(_bash MATCHES "system32/bash\\.exe$" OR _bash MATCHES "windowsapps/bash\\.exe$")
+        set(${out} "wsl" PARENT_SCOPE)
+    elseif(_bash MATCHES "/git/(bin|usr/bin)/bash\\.exe$")
+        set(${out} "git" PARENT_SCOPE)
+    elseif(_bash MATCHES "/(msys64|msys2|ucrt64|mingw64|clang64|clangarm64)/(usr/bin|bin)/bash\\.exe$")
+        set(${out} "msys2" PARENT_SCOPE)
+    elseif(_bash MATCHES "/msys/(1\\.0/)?(usr/bin|bin)/bash\\.exe$")
+        set(${out} "msys" PARENT_SCOPE)
+    else()
+        set(${out} "other" PARENT_SCOPE)
+    endif()
+endfunction()
+
+# Remove the subst virtual drives created by _loader_space_free_path().
+function(_loader_cleanup_subst)
+    get_property(_drives GLOBAL PROPERTY LOADER_SUBST_DRIVES)
+    if(NOT _drives)
+        return()
+    endif()
+    _loader_cmd_exe(_cmd)
+    foreach(_letter IN LISTS _drives)
+        execute_process(
+            COMMAND "${_cmd}" /c subst "${_letter}:" /D
+            RESULT_VARIABLE _rc OUTPUT_QUIET ERROR_QUIET)
+    endforeach()
+    set_property(GLOBAL PROPERTY LOADER_SUBST_DRIVES "")
+endfunction()
+
+# Return a path without spaces, because autotools makefiles (ICU's especially)
+# split such paths at the space. Order:
+#   1. the path unchanged when it has no space;
+#   2. the 8.3 short name (C:/PROGRA~1/...);
+#   3. a subst virtual drive (Q:/...) for the containing directory.
+# <out_kind> is "plain", "short", "subst" or "unsafe". Subst drives are
+# registered for _loader_cleanup_subst(), which is scheduled at the end of the
+# configure step.
+function(_loader_space_free_path path out out_kind)
+    file(TO_CMAKE_PATH "${path}" _path)
+    string(REGEX REPLACE "/+$" "" _path "${_path}")
+    if(NOT _path MATCHES " ")
+        set(${out} "${_path}" PARENT_SCOPE)
+        set(${out_kind} "plain" PARENT_SCOPE)
+        return()
+    endif()
+
+    if(WIN32)
+        _loader_cmd_exe(_cmd)
+
+        # 1) 8.3 short name.
+        string(REPLACE "/" "\\" _native "${_path}")
+        execute_process(
+            COMMAND "${_cmd}" /c for %I in ("${_native}") do @echo %~sI
+            OUTPUT_VARIABLE _short OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET RESULT_VARIABLE _rc)
+        if(_rc EQUAL 0 AND _short)
+            string(STRIP "${_short}" _short)
+            file(TO_CMAKE_PATH "${_short}" _short)
+            if(NOT _short MATCHES " " AND EXISTS "${_short}")
+                set(${out} "${_short}" PARENT_SCOPE)
+                set(${out_kind} "short" PARENT_SCOPE)
+                return()
+            endif()
+        endif()
+
+        # 2) Virtual drive mapping the containing directory.
+        if(IS_DIRECTORY "${_path}")
+            set(_dir "${_path}")
+            set(_leaf "")
+        else()
+            get_filename_component(_dir "${_path}" DIRECTORY)
+            get_filename_component(_leaf "${_path}" NAME)
+        endif()
+        file(TO_CMAKE_PATH "${_dir}" _dir)
+        string(REGEX REPLACE "/+$" "" _dir "${_dir}")
+        string(REPLACE "/" "\\" _dir_native "${_dir}")
+
+        get_property(_drives GLOBAL PROPERTY LOADER_SUBST_DRIVES)
+        set(_letter "")
+        foreach(_existing IN LISTS _drives)
+            get_property(_existing_dir GLOBAL PROPERTY "LOADER_SUBST_DIR_${_existing}")
+            if(_existing_dir STREQUAL _dir)
+                set(_letter "${_existing}")
+                break()
+            endif()
+        endforeach()
+
+        if(NOT _letter)
+            foreach(_candidate IN ITEMS Z Y X W V U T S R Q P O N M L K J I H G F)
+                if(EXISTS "${_candidate}:/")
+                    continue()
+                endif()
+                execute_process(
+                    COMMAND "${_cmd}" /c subst "${_candidate}:" "${_dir_native}"
+                    RESULT_VARIABLE _rc OUTPUT_QUIET ERROR_QUIET)
+                if(_rc EQUAL 0)
+                    set(_letter "${_candidate}")
+                    set_property(GLOBAL APPEND PROPERTY LOADER_SUBST_DRIVES "${_letter}")
+                    set_property(GLOBAL PROPERTY "LOADER_SUBST_DIR_${_letter}" "${_dir}")
+                    cmake_language(DEFER CALL _loader_cleanup_subst)
+                    break()
+                endif()
+            endforeach()
+        endif()
+
+        if(_letter)
+            if(_leaf)
+                set(${out} "${_letter}:/${_leaf}" PARENT_SCOPE)
+            else()
+                set(${out} "${_letter}:/" PARENT_SCOPE)
+            endif()
+            set(${out_kind} "subst" PARENT_SCOPE)
+            return()
+        endif()
+    endif()
+
+    set(${out} "${_path}" PARENT_SCOPE)
+    set(${out_kind} "unsafe" PARENT_SCOPE)
+endfunction()
+
+# Locate a POSIX shell (bash) for autotools builds. Searches PATH, Git for
+# Windows (registry and the usual install directories), MSYS2/MSYS (MSYS2_ROOT,
+# environment directories, drive roots) and finally WSL. Returns a space-free
+# path (8.3 short name or subst drive) because configure/make scripts may split
+# paths at spaces. <out_kind> is git, msys2, msys, wsl, other or posix.
+# WSL is reported only when nothing else exists: its bash cannot drive the
+# MSYS-style makefiles (Windows paths and sh.exe are required), so callers leave
+# <out_bash> empty in that case.
+function(_loader_find_bash out_bash out_kind)
+    set(${out_bash} "" PARENT_SCOPE)
+    set(${out_kind} "" PARENT_SCOPE)
+
+    get_property(_cached_path GLOBAL PROPERTY LOADER_BASH_PATH)
+    get_property(_cached_kind GLOBAL PROPERTY LOADER_BASH_KIND)
+    if(_cached_path)
+        set(${out_bash} "${_cached_path}" PARENT_SCOPE)
+        set(${out_kind} "${_cached_kind}" PARENT_SCOPE)
+        return()
+    endif()
+
+    if(NOT WIN32)
+        find_program(_loader_bash_posix NAMES bash)
+        if(_loader_bash_posix)
+            set_property(GLOBAL PROPERTY LOADER_BASH_PATH "${_loader_bash_posix}")
+            set_property(GLOBAL PROPERTY LOADER_BASH_KIND "posix")
+            set(${out_bash} "${_loader_bash_posix}" PARENT_SCOPE)
+            set(${out_kind} "posix" PARENT_SCOPE)
+        endif()
+        return()
+    endif()
+
+    set(_candidates "")
+
+    # 1) PATH.
+    find_program(_loader_bash_in_path NAMES bash bash.exe)
+    if(_loader_bash_in_path)
+        list(APPEND _candidates "${_loader_bash_in_path}")
+    endif()
+
+    # 2) Git for Windows, as recorded in the registry.
+    foreach(_key IN ITEMS "HKLM\\SOFTWARE\\GitForWindows" "HKCU\\SOFTWARE\\GitForWindows")
+        execute_process(
+            COMMAND reg query "${_key}" /v InstallPath
+            OUTPUT_VARIABLE _reg ERROR_QUIET)
+        if(_reg MATCHES "InstallPath[ \t]+REG_[A-Z_]+[ \t]+([^\r\n]+)")
+            string(STRIP "${CMAKE_MATCH_1}" _git_dir)
+            file(TO_CMAKE_PATH "${_git_dir}" _git_dir)
+            list(APPEND _candidates "${_git_dir}/bin/bash.exe" "${_git_dir}/usr/bin/bash.exe")
+        endif()
+    endforeach()
+
+    # 3) Environment directories and drive roots.
+    set(_roots "")
+    foreach(_env IN ITEMS ProgramFiles "ProgramFiles(x86)" LOCALAPPDATA ProgramData)
+        if(DEFINED ENV{${_env}})
+            list(APPEND _roots "$ENV{${_env}}")
+        endif()
+    endforeach()
+    if(DEFINED ENV{LOCALAPPDATA})
+        list(APPEND _roots "$ENV{LOCALAPPDATA}/Programs")
+    endif()
+    if(DEFINED ENV{MSYS2_ROOT})
+        list(APPEND _roots "$ENV{MSYS2_ROOT}")
+    endif()
+    foreach(_letter IN ITEMS C D E F G H I J K L M N O P Q R S T U V W X Y Z)
+        if(NOT IS_DIRECTORY "${_letter}:/")
+            continue()
+        endif()
+        foreach(_name IN ITEMS msys64 msys2 msys)
+            if(IS_DIRECTORY "${_letter}:/${_name}")
+                list(APPEND _roots "${_letter}:/${_name}")
+            endif()
+        endforeach()
+    endforeach()
+    list(REMOVE_DUPLICATES _roots)
+    foreach(_root IN LISTS _roots)
+        foreach(_sub IN ITEMS
+                "usr/bin/bash.exe" "bin/bash.exe"
+                "Git/bin/bash.exe" "Git/usr/bin/bash.exe"
+                "msys64/usr/bin/bash.exe" "msys2/usr/bin/bash.exe"
+                "msys/usr/bin/bash.exe" "msys/1.0/bin/bash.exe")
+            if(EXISTS "${_root}/${_sub}")
+                list(APPEND _candidates "${_root}/${_sub}")
+            endif()
+        endforeach()
+    endforeach()
+
+    set(_best "")
+    set(_best_kind "")
+    foreach(_candidate IN LISTS _candidates)
+        if(NOT EXISTS "${_candidate}")
+            continue()
+        endif()
+        _loader_bash_kind("${_candidate}" _kind)
+        if(_kind STREQUAL "wsl")
+            continue()
+        endif()
+        if(NOT _candidate MATCHES " ")
+            set(_best "${_candidate}")
+            set(_best_kind "${_kind}")
+            break()
+        endif()
+        if(NOT _best)
+            set(_best "${_candidate}")
+            set(_best_kind "${_kind}")
+        endif()
+    endforeach()
+
+    if(NOT _best)
+        # Nothing MSYS-like: report WSL when it exists so callers can give a
+        # useful message.
+        foreach(_wsl IN ITEMS
+                "$ENV{SystemRoot}/System32/bash.exe"
+                "$ENV{LOCALAPPDATA}/Microsoft/WindowsApps/bash.exe")
+            if(EXISTS "${_wsl}")
+                set_property(GLOBAL PROPERTY LOADER_BASH_KIND "wsl")
+                set(${out_kind} "wsl" PARENT_SCOPE)
+                return()
+            endif()
+        endforeach()
+        return()
+    endif()
+
+    _loader_space_free_path("${_best}" _safe _safe_kind)
+    if(_safe_kind STREQUAL "unsafe")
+        message(WARNING
+            "LibraryLoader: ${_best} contains spaces and no space-free alias could be created; "
+            "Configure/make may fail on such a path")
+    endif()
+    set_property(GLOBAL PROPERTY LOADER_BASH_PATH "${_safe}")
+    set_property(GLOBAL PROPERTY LOADER_BASH_KIND "${_best_kind}")
+    set(${out_bash} "${_safe}" PARENT_SCOPE)
+    set(${out_kind} "${_best_kind}" PARENT_SCOPE)
+endfunction()
+
+# Space-free compiler paths for configure/make commands (autotools splits at
+# spaces when it embeds CC/CXX into makefiles).
+function(_loader_safe_compilers out_cc out_cxx)
+    _loader_space_free_path("${CMAKE_C_COMPILER}" _cc _kind)
+    _loader_space_free_path("${CMAKE_CXX_COMPILER}" _cxx _kind)
+    set(${out_cc} "${_cc}" PARENT_SCOPE)
+    set(${out_cxx} "${_cxx}" PARENT_SCOPE)
+endfunction()
+
+# POSIX form of the inherited PATH with space-containing entries removed:
+# configure/make scripts (ICU's especially) split such entries.
+function(_loader_sanitized_path_env out)
+    set(_raw "$ENV{PATH}")
+    set(_entries "")
+    foreach(_entry IN LISTS _raw)
+        if(NOT _entry STREQUAL "" AND NOT _entry MATCHES " ")
+            file(TO_CMAKE_PATH "${_entry}" _entry)
+            _loader_posix_path("${_entry}" _entry_posix)
+            list(APPEND _entries "${_entry_posix}")
+        endif()
+    endforeach()
+    list(REMOVE_DUPLICATES _entries)
+    string(REPLACE ";" ":" _joined "${_entries}")
+    set(${out} "${_joined}" PARENT_SCOPE)
+endfunction()

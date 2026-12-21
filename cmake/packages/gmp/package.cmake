@@ -14,24 +14,14 @@ set(PKG_URLS
     "https://gmplib.org/download/gmp/gmp-6.3.0.tar.xz"
     "https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz")
 
-find_program(_GMP_BASH NAMES bash)
-if(NOT _GMP_BASH)
-    foreach(_candidate
-            "D:/msys64/usr/bin/bash.exe"
-            "C:/msys64/usr/bin/bash.exe"
-            "C:/Program Files/Git/bin/bash.exe")
-        if(EXISTS "${_candidate}")
-            set(_GMP_BASH "${_candidate}")
-            break()
-        endif()
-    endforeach()
-endif()
+_loader_find_bash(_GMP_BASH _GMP_BASH_KIND)
 
 if(_GMP_BASH)
+    _loader_safe_compilers(_GMP_CC _GMP_CXX)
     set(_gmp_configure
         "${CMAKE_COMMAND}" -E env
-        "CC=${CMAKE_C_COMPILER}"
-        "CXX=${CMAKE_CXX_COMPILER}"
+        "CC=${_GMP_CC}"
+        "CXX=${_GMP_CXX}"
         "MAKEINFO=true"
         "${_GMP_BASH}" "configure"
         "--prefix=${PKG_PREFIX}"

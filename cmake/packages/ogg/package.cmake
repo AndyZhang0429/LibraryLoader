@@ -10,24 +10,14 @@ set(PKG_URLS
     "https://github.com/xiph/ogg/releases/download/v1.3.5/libogg-1.3.5.tar.gz"
     "https://downloads.xiph.org/releases/ogg/libogg-1.3.5.tar.gz")
 
-find_program(_OGG_BASH NAMES bash)
-if(NOT _OGG_BASH)
-    foreach(_candidate
-            "D:/msys64/usr/bin/bash.exe"
-            "C:/msys64/usr/bin/bash.exe"
-            "C:/Program Files/Git/bin/bash.exe")
-        if(EXISTS "${_candidate}")
-            set(_OGG_BASH "${_candidate}")
-            break()
-        endif()
-    endforeach()
-endif()
+_loader_find_bash(_OGG_BASH _OGG_BASH_KIND)
 
 if(_OGG_BASH)
+    _loader_safe_compilers(_OGG_CC _OGG_CXX)
     set(_ogg_configure
         "${CMAKE_COMMAND}" -E env
-        "CC=${CMAKE_C_COMPILER}"
-        "CXX=${CMAKE_CXX_COMPILER}"
+        "CC=${_OGG_CC}"
+        "CXX=${_OGG_CXX}"
         "${_OGG_BASH}" "configure"
         "--prefix=${PKG_PREFIX}"
         "--enable-static" "--disable-shared")

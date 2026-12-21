@@ -11,24 +11,14 @@ set(PKG_URLS
     "https://ftp.gnu.org/gnu/mpc/mpc-1.3.1.tar.gz"
     "https://www.multiprecision.org/downloads/mpc-1.3.1.tar.gz")
 
-find_program(_MPC_BASH NAMES bash)
-if(NOT _MPC_BASH)
-    foreach(_candidate
-            "D:/msys64/usr/bin/bash.exe"
-            "C:/msys64/usr/bin/bash.exe"
-            "C:/Program Files/Git/bin/bash.exe")
-        if(EXISTS "${_candidate}")
-            set(_MPC_BASH "${_candidate}")
-            break()
-        endif()
-    endforeach()
-endif()
+_loader_find_bash(_MPC_BASH _MPC_BASH_KIND)
 
 if(_MPC_BASH)
+    _loader_safe_compilers(_MPC_CC _MPC_CXX)
     set(_mpc_configure
         "${CMAKE_COMMAND}" -E env
-        "CC=${CMAKE_C_COMPILER}"
-        "CXX=${CMAKE_CXX_COMPILER}"
+        "CC=${_MPC_CC}"
+        "CXX=${_MPC_CXX}"
         "MAKEINFO=true"
         "${_MPC_BASH}" "configure"
         "--prefix=${PKG_PREFIX}"

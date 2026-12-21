@@ -11,24 +11,14 @@ set(PKG_URLS
     "https://github.com/xiph/vorbis/releases/download/v1.3.7/libvorbis-1.3.7.tar.gz"
     "https://downloads.xiph.org/releases/vorbis/libvorbis-1.3.7.tar.gz")
 
-find_program(_VORBIS_BASH NAMES bash)
-if(NOT _VORBIS_BASH)
-    foreach(_candidate
-            "D:/msys64/usr/bin/bash.exe"
-            "C:/msys64/usr/bin/bash.exe"
-            "C:/Program Files/Git/bin/bash.exe")
-        if(EXISTS "${_candidate}")
-            set(_VORBIS_BASH "${_candidate}")
-            break()
-        endif()
-    endforeach()
-endif()
+_loader_find_bash(_VORBIS_BASH _VORBIS_BASH_KIND)
 
 if(_VORBIS_BASH)
+    _loader_safe_compilers(_VORBIS_CC _VORBIS_CXX)
     set(_vorbis_configure
         "${CMAKE_COMMAND}" -E env
-        "CC=${CMAKE_C_COMPILER}"
-        "CXX=${CMAKE_CXX_COMPILER}"
+        "CC=${_VORBIS_CC}"
+        "CXX=${_VORBIS_CXX}"
         "${_VORBIS_BASH}" "configure"
         "--prefix=${PKG_PREFIX}"
         "--enable-static" "--disable-shared")

@@ -472,6 +472,23 @@ function(download_package name)
     set(PKG_NAME "${name}")
     set(PKG_PREFIX   "${PACKAGE_CACHE_DIR}/${name}-${TOOLCHAIN_ID}")
     set(PKG_WORK_DIR "${PACKAGE_CACHE_DIR}/_work/${name}-${TOOLCHAIN_ID}")
+
+    # configure/make scripts (ICU's in particular) split paths at spaces, so a
+    # cache path with spaces is mapped to a space-free alias (8.3 short name or
+    # subst virtual drive) for the whole download/build/install step.
+    if(PKG_PREFIX MATCHES " " OR PKG_WORK_DIR MATCHES " ")
+        file(MAKE_DIRECTORY "${PACKAGE_CACHE_DIR}")
+        _loader_space_free_path("${PACKAGE_CACHE_DIR}" _loader_safe_cache _loader_safe_kind)
+        if(NOT _loader_safe_cache MATCHES " ")
+            string(REGEX REPLACE "/+$" "" _loader_safe_cache "${_loader_safe_cache}")
+            set(PKG_PREFIX "${_loader_safe_cache}/${name}-${TOOLCHAIN_ID}")
+            set(PKG_WORK_DIR "${_loader_safe_cache}/_work/${name}-${TOOLCHAIN_ID}")
+            message(STATUS
+                "download_package(${name}): cache path contains spaces, building through "
+                "${_loader_safe_cache} (${_loader_safe_kind} path)")
+        endif()
+    endif()
+
     set(PKG_METHOD "")
     set(PKG_URLS "")
     set(PKG_COPY "")
@@ -529,9 +546,11 @@ function(download_package name)
     include("${LOADER_METHOD_DIR}/${_method}.cmake")
     cmake_language(CALL pkg_${_method} "${name}")
     if(NOT EXISTS "${PKG_PREFIX}/.ready")
+        _loader_cleanup_subst()
         message(FATAL_ERROR
             "download_package(${name}): install finished but ${PKG_PREFIX}/.ready was not created")
     endif()
+    _loader_cleanup_subst()
 
     string(TIMESTAMP _download_end "%s")
     math(EXPR _download_elapsed "${_download_end} - ${_download_start}")

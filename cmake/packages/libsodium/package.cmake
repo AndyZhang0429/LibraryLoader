@@ -11,24 +11,14 @@ set(PKG_URLS
     "https://github.com/jedisct1/libsodium/releases/download/1.0.20-RELEASE/libsodium-1.0.20.tar.gz"
     "https://download.libsodium.org/libsodium/releases/libsodium-1.0.20.tar.gz")
 
-find_program(_SODIUM_BASH NAMES bash)
-if(NOT _SODIUM_BASH)
-    foreach(_candidate
-            "D:/msys64/usr/bin/bash.exe"
-            "C:/msys64/usr/bin/bash.exe"
-            "C:/Program Files/Git/bin/bash.exe")
-        if(EXISTS "${_candidate}")
-            set(_SODIUM_BASH "${_candidate}")
-            break()
-        endif()
-    endforeach()
-endif()
+_loader_find_bash(_SODIUM_BASH _SODIUM_BASH_KIND)
 
 if(_SODIUM_BASH)
+    _loader_safe_compilers(_SODIUM_CC _SODIUM_CXX)
     set(_sodium_configure
         "${CMAKE_COMMAND}" -E env
-        "CC=${CMAKE_C_COMPILER}"
-        "CXX=${CMAKE_CXX_COMPILER}"
+        "CC=${_SODIUM_CC}"
+        "CXX=${_SODIUM_CXX}"
         "${_SODIUM_BASH}" "configure"
         "--prefix=${PKG_PREFIX}"
         "--enable-static" "--disable-shared")

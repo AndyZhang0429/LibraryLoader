@@ -11,24 +11,14 @@ set(PKG_URLS
     "https://ftp.gnu.org/gnu/mpfr/mpfr-4.2.1.tar.xz"
     "https://www.mpfr.org/mpfr-current/mpfr-4.2.1.tar.xz")
 
-find_program(_MPFR_BASH NAMES bash)
-if(NOT _MPFR_BASH)
-    foreach(_candidate
-            "D:/msys64/usr/bin/bash.exe"
-            "C:/msys64/usr/bin/bash.exe"
-            "C:/Program Files/Git/bin/bash.exe")
-        if(EXISTS "${_candidate}")
-            set(_MPFR_BASH "${_candidate}")
-            break()
-        endif()
-    endforeach()
-endif()
+_loader_find_bash(_MPFR_BASH _MPFR_BASH_KIND)
 
 if(_MPFR_BASH)
+    _loader_safe_compilers(_MPFR_CC _MPFR_CXX)
     set(_mpfr_configure
         "${CMAKE_COMMAND}" -E env
-        "CC=${CMAKE_C_COMPILER}"
-        "CXX=${CMAKE_CXX_COMPILER}"
+        "CC=${_MPFR_CC}"
+        "CXX=${_MPFR_CXX}"
         "MAKEINFO=true"
         "${_MPFR_BASH}" "configure"
         "--prefix=${PKG_PREFIX}"

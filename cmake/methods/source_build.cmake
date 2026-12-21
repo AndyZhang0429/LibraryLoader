@@ -372,6 +372,13 @@ function(pkg_source_build name)
                 "  runConfigureICU found at:\n    ${_configure_scripts}")
         endif()
 
+        # configure/make scripts (ICU's especially) split paths at spaces: run
+        # through a space-free alias of the source directory when needed.
+        _loader_space_free_path("${_src}" _build_src _build_src_kind)
+        if(NOT _build_src MATCHES " ")
+            set(_src "${_build_src}")
+        endif()
+
         if(PKG_CONFIGURE_COMMAND)
             message(STATUS "pkg_source_build(${name}): configuring (recipe configure command)")
             string(TIMESTAMP _phase_start "%s")
@@ -382,6 +389,7 @@ function(pkg_source_build name)
                 OUTPUT_VARIABLE _out
                 ERROR_VARIABLE _err)
             if(NOT _rc EQUAL 0)
+                _loader_cleanup_subst()
                 message(FATAL_ERROR
                     "pkg_source_build(${name}): configure failed\n${_out}\n${_err}\n"
                     "  command: ${PKG_CONFIGURE_COMMAND}")
@@ -390,8 +398,11 @@ function(pkg_source_build name)
             math(EXPR _phase_elapsed "${_phase_end} - ${_phase_start}")
             message(STATUS "pkg_source_build(${name}): configured in ${_phase_elapsed}s")
         elseif(NOT EXISTS "${_src}/Makefile" AND NOT EXISTS "${_src}/makefile")
+            _loader_cleanup_subst()
             message(FATAL_ERROR
-                "pkg_source_build(${name}): no PKG_CONFIGURE_COMMAND and no Makefile in ${_src}")
+                "pkg_source_build(${name}): no PKG_CONFIGURE_COMMAND and no Makefile in ${_src}\n"
+                "  the recipe needs a POSIX shell to configure: install Git for Windows or MSYS2\n"
+                "  (WSL bash cannot run the MSYS makefiles)")
         endif()
 
         if(MAKE_PROGRAM)
@@ -400,6 +411,7 @@ function(pkg_source_build name)
             find_program(_make NAMES make gmake mingw32-make)
         endif()
         if(NOT _make)
+            _loader_cleanup_subst()
             message(FATAL_ERROR
                 "pkg_source_build(${name}): make not found\n"
                 "  install MSYS2 (make) or pass -DMAKE_PROGRAM=<path>")
@@ -421,6 +433,7 @@ function(pkg_source_build name)
         set(_make_install "${_make}" "install")
         if(PKG_MAKE_SHELL)
             if(NOT EXISTS "${PKG_MAKE_SHELL}")
+                _loader_cleanup_subst()
                 message(FATAL_ERROR
                     "pkg_source_build(${name}): PKG_MAKE_SHELL not found: ${PKG_MAKE_SHELL}")
             endif()
@@ -430,23 +443,30 @@ function(pkg_source_build name)
             _loader_posix_path("${_make_dir}" _make_dir_posix)
 
             set(_shell_dirs "${_make_dir_posix}")
+            _loader_space_free_path("${_make}" _make_safe _make_kind)
+            _loader_posix_path("${_make_safe}" _make_posix)
             foreach(_compiler IN ITEMS "${CMAKE_C_COMPILER}" "${CMAKE_CXX_COMPILER}")
                 if(_compiler)
-                    get_filename_component(_compiler_dir "${_compiler}" DIRECTORY)
+                    _loader_space_free_path("${_compiler}" _compiler_safe _compiler_kind)
+                    get_filename_component(_compiler_dir "${_compiler_safe}" DIRECTORY)
                     _loader_posix_path("${_compiler_dir}" _compiler_dir_posix)
                     list(APPEND _shell_dirs "${_compiler_dir_posix}")
                 endif()
             endforeach()
             list(REMOVE_DUPLICATES _shell_dirs)
             string(REPLACE ";" ":" _shell_path "${_shell_dirs}")
+            _loader_sanitized_path_env(_inherited_path)
+            set(_shell_path "${_shell_path}:/usr/local/bin:/usr/bin:/bin")
+            if(_inherited_path)
+                set(_shell_path "${_shell_path}:${_inherited_path}")
+            endif()
 
-            set(_make_posix "${_make_dir_posix}/${_make_name}")
             set(_make_build
                 "${PKG_MAKE_SHELL}" -c
-                "export PATH='${_shell_path}:/usr/local/bin:/usr/bin:/bin':\"\$PATH\" && exec '${_make_posix}' -j${_jobs}")
+                "export PATH='${_shell_path}' && exec '${_make_posix}' -j${_jobs}")
             set(_make_install
                 "${PKG_MAKE_SHELL}" -c
-                "export PATH='${_shell_path}:/usr/local/bin:/usr/bin:/bin':\"\$PATH\" && exec '${_make_posix}' install")
+                "export PATH='${_shell_path}' && exec '${_make_posix}' install")
         endif()
 
         message(STATUS "pkg_source_build(${name}): compiling with ${_make} -j${_jobs} (this may take a while)")
@@ -458,6 +478,7 @@ function(pkg_source_build name)
             OUTPUT_VARIABLE _out
             ERROR_VARIABLE _err)
         if(NOT _rc EQUAL 0)
+            _loader_cleanup_subst()
             message(FATAL_ERROR "pkg_source_build(${name}): make failed\n${_out}\n${_err}")
         endif()
         string(TIMESTAMP _phase_end "%s")
@@ -473,6 +494,7 @@ function(pkg_source_build name)
             OUTPUT_VARIABLE _out
             ERROR_VARIABLE _err)
         if(NOT _rc EQUAL 0)
+            _loader_cleanup_subst()
             message(FATAL_ERROR "pkg_source_build(${name}): make install failed\n${_out}\n${_err}")
         endif()
         string(TIMESTAMP _phase_end "%s")

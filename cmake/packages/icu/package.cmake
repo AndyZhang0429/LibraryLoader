@@ -28,48 +28,38 @@ set(PKG_URLS
 # explicitly: the configure process inherits PATH, which may not contain the
 # compiler the project was configured with.
 #
-# Prefer a real MSYS2/Git shell over find_program(): on Windows, "bash" usually
-# resolves to the WSL launcher in System32, which is a different OS environment
-# and cannot run the MSYS build.
-set(_ICU_BASH "")
-foreach(_candidate
-        "D:/msys64/usr/bin/bash.exe"
-        "C:/msys64/usr/bin/bash.exe"
-        "C:/Program Files/Git/bin/bash.exe"
-        "C:/Program Files/Git/usr/bin/bash.exe")
-    if(EXISTS "${_candidate}")
-        set(_ICU_BASH "${_candidate}")
-        break()
-    endif()
-endforeach()
-if(NOT _ICU_BASH)
-    find_program(_ICU_BASH NAMES bash)
-    if(_ICU_BASH MATCHES "[Ss]ystem32[/\\\\]bash\\.exe$" OR
-       _ICU_BASH MATCHES "WindowsApps[/\\\\]bash\\.exe$")
-        message(STATUS "load_package(icu): ignoring WSL bash ${_ICU_BASH}")
-        set(_ICU_BASH "")
-    endif()
-endif()
+# ICU's configure script and generated makefiles split paths at spaces (a
+# long-standing ICU build limitation), so the shell, compiler and install
+# prefix handed to them must be space-free. _loader_find_bash() searches for
+# Git for Windows / MSYS2 / MSYS (never WSL: it cannot drive the MSYS makefiles)
+# and maps a shell whose path contains spaces through its 8.3 short name or a
+# subst virtual drive.
+_loader_find_bash(_ICU_BASH _ICU_BASH_KIND)
 
 if(_ICU_BASH)
-    # runConfigureICU and the generated makefiles are POSIX shell scripts. Give
-    # bash the shell's own tools (/usr/bin) and the compiler directory; the make
-    # method (PKG_MAKE_SHELL) uses the same shell for make and make install.
-    _loader_posix_path("${_ICU_BASH}" _ICU_BASH_POSIX)
-    _loader_posix_path("${PKG_PREFIX}" _ICU_PREFIX_POSIX)
+    _loader_safe_compilers(_ICU_CC _ICU_CXX)
+    _loader_space_free_path("${PKG_PREFIX}" _ICU_PREFIX _ICU_PREFIX_KIND)
+    _loader_posix_path("${_ICU_PREFIX}" _ICU_PREFIX_POSIX)
+    _loader_sanitized_path_env(_ICU_INHERITED_PATH)
     set(_ICU_POSIX_PATH "/usr/local/bin:/usr/bin:/bin")
-    if(CMAKE_C_COMPILER)
-        get_filename_component(_ICU_CC_DIR "${CMAKE_C_COMPILER}" DIRECTORY)
+    if(_ICU_CC)
+        get_filename_component(_ICU_CC_DIR "${_ICU_CC}" DIRECTORY)
         _loader_posix_path("${_ICU_CC_DIR}" _ICU_CC_DIR_POSIX)
         set(_ICU_POSIX_PATH "${_ICU_CC_DIR_POSIX}:${_ICU_POSIX_PATH}")
     endif()
+    if(_ICU_INHERITED_PATH)
+        set(_ICU_POSIX_PATH "${_ICU_POSIX_PATH}:${_ICU_INHERITED_PATH}")
+    endif()
 
+    # Inside bash, invoke runConfigureICU with the shell's own bash (found on
+    # PATH as /usr/bin/bash): passing the absolute shell path again would
+    # reintroduce spaces when the shell lives in "Program Files".
     set(PKG_CONFIGURE_COMMAND
         "${CMAKE_COMMAND}" -E env
-        "CC=${CMAKE_C_COMPILER}"
-        "CXX=${CMAKE_CXX_COMPILER}"
+        "CC=${_ICU_CC}"
+        "CXX=${_ICU_CXX}"
         "${_ICU_BASH}" -c
-        "export PATH='${_ICU_POSIX_PATH}':\"\$PATH\" && exec '${_ICU_BASH_POSIX}' runConfigureICU MinGW --prefix='${_ICU_PREFIX_POSIX}' --enable-static --disable-shared --disable-tests --disable-samples --disable-extras")
+        "export PATH='${_ICU_POSIX_PATH}' && exec bash runConfigureICU MinGW --prefix='${_ICU_PREFIX_POSIX}' --enable-static --disable-shared --disable-tests --disable-samples --disable-extras")
     set(PKG_MAKE_SHELL "${_ICU_BASH}")
 endif()
 

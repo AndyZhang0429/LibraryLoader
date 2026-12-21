@@ -10,24 +10,14 @@ set(PKG_LOCATE_GLOBS "lib*/libjpeg.*" "lib*/jpeg.lib")
 set(PKG_URLS
     "https://www.ijg.org/files/jpegsrc.v9f.tar.gz")
 
-find_program(_JPEG_BASH NAMES bash)
-if(NOT _JPEG_BASH)
-    foreach(_candidate
-            "D:/msys64/usr/bin/bash.exe"
-            "C:/msys64/usr/bin/bash.exe"
-            "C:/Program Files/Git/bin/bash.exe")
-        if(EXISTS "${_candidate}")
-            set(_JPEG_BASH "${_candidate}")
-            break()
-        endif()
-    endforeach()
-endif()
+_loader_find_bash(_JPEG_BASH _JPEG_BASH_KIND)
 
 if(_JPEG_BASH)
+    _loader_safe_compilers(_JPEG_CC _JPEG_CXX)
     set(_jpeg_configure
         "${CMAKE_COMMAND}" -E env
-        "CC=${CMAKE_C_COMPILER}"
-        "CXX=${CMAKE_CXX_COMPILER}"
+        "CC=${_JPEG_CC}"
+        "CXX=${_JPEG_CXX}"
         "${_JPEG_BASH}" "configure"
         "--prefix=${PKG_PREFIX}"
         "--enable-static" "--disable-shared")
