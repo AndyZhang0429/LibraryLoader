@@ -416,6 +416,11 @@ of an install root without declaring it, so `load_package()` can reject an
 auto-discovered install outside the requested range and show the picker before any
 imported target is created.
 
+A recipe may also provide `pkg_<name>_prepare(<archive root>)`: it is called after
+the archive is extracted and before it is configured/built, to patch source files
+of a released tarball (for example ICU 79.1 has C++14 digit separators inside
+`#if` expressions that GCC 16 rejects; the ICU recipe replaces them there).
+
 > When assembling a version from several header macros, never test a component with
 > `if(<component>)`: `0` is a false constant in CMake, so `1.17.0` would look like an
 > unknown version. Compare against `""` instead.

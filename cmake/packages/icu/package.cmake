@@ -7,10 +7,11 @@
 # The source tarball extracts to a directory named "icu"; the build tree is its
 # "source" subdirectory (runConfigureICU, configure, Makefile.in).
 #
-# Library names differ between the platforms (static Windows builds get ICU's
-# "s" prefix, see source/icudefs.mk.in):
-#   MinGW/MSYS2 shared : libicuuc.dll.a      static : libsicuuc.a
-#   MSVC                : icuuc.lib (import) static : sicuuc.lib
+# Library names differ between the platforms. ICU's static build would normally
+# add an "s" prefix (libsicuuc.a); pkg_icu_prepare() disables it so the tools
+# (which link -licuuc) and the loader's targets agree on the names:
+#   MinGW/MSYS2 shared : libicuuc.dll.a      static : libicuuc.a
+#   MSVC                : icuuc.lib (import) static : icuuc.lib (not built here)
 #   Unix                : libicuuc.so        static : libicuuc.a
 
 set(PKG_DOWNLOAD_TIMEOUT 1800)
@@ -51,6 +52,28 @@ if(_ICU_BASH)
         set(_ICU_POSIX_PATH "${_ICU_POSIX_PATH}:${_ICU_INHERITED_PATH}")
     endif()
 
+    set(_ICU_CONFIGURE_OPTS
+        "--prefix='${_ICU_PREFIX_POSIX}'"
+        "--enable-static" "--disable-shared"
+        "--disable-tests" "--disable-samples" "--disable-extras")
+
+    # Force ICU to see MinGW as the host. Without --host it relies on
+    # config.guess, which reports MSYS/unknown when MSYSTEM is not set in the
+    # environment; make then fails with "configure could not detect your
+    # platform".
+    if(WIN32 AND _ICU_CC)
+        execute_process(
+            COMMAND "${_ICU_CC}" -dumpmachine
+            OUTPUT_VARIABLE _ICU_TRIPLET
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET)
+        if(_ICU_TRIPLET)
+            list(APPEND _ICU_CONFIGURE_OPTS
+                "--build=${_ICU_TRIPLET}" "--host=${_ICU_TRIPLET}")
+        endif()
+    endif()
+    string(REPLACE ";" " " _ICU_CONFIGURE_OPTS_STR "${_ICU_CONFIGURE_OPTS}")
+
     # Inside bash, invoke runConfigureICU with the shell's own bash (found on
     # PATH as /usr/bin/bash): passing the absolute shell path again would
     # reintroduce spaces when the shell lives in "Program Files".
@@ -59,9 +82,58 @@ if(_ICU_BASH)
         "CC=${_ICU_CC}"
         "CXX=${_ICU_CXX}"
         "${_ICU_BASH}" -c
-        "export PATH='${_ICU_POSIX_PATH}' && exec bash runConfigureICU MinGW --prefix='${_ICU_PREFIX_POSIX}' --enable-static --disable-shared --disable-tests --disable-samples --disable-extras")
+        "export PATH='${_ICU_POSIX_PATH}' && exec bash runConfigureICU MinGW ${_ICU_CONFIGURE_OPTS_STR}")
     set(PKG_MAKE_SHELL "${_ICU_BASH}")
 endif()
+
+# Source tweaks for the released tarball, applied right after extraction.
+function(pkg_icu_prepare root)
+    set(_source "${root}/source")
+
+    # 1) ICU 79.1 uses C++14 digit separators (2022'02, 2021'10) inside #if
+    #    expressions in common/unicode/utfiterator.h. GCC 16 rejects them
+    #    ("missing binary operator before token"); replace with plain integers.
+    set(_header "${_source}/common/unicode/utfiterator.h")
+    if(EXISTS "${_header}")
+        file(READ "${_header}" _text)
+        if(_text MATCHES "[0-9]'[0-9]")
+            string(REPLACE "2022'02" "202202" _text "${_text}")
+            string(REPLACE "2021'10" "202110" _text "${_text}")
+            file(WRITE "${_header}" "${_text}")
+            message(STATUS "pkg_icu_prepare: replaced digit separators in ${_header}")
+        endif()
+    endif()
+
+    # 2) MinGW static-only build: the mh-mingw64 fragment links the tools
+    #    against the library names without the static "s" prefix (ICULIBS_UC
+    #    etc.), while icudefs.mk.in builds libsicuuc.a/libsicuin.a/libsicudt.a.
+    #    The tools then fail to link with undefined references. Build the static
+    #    libraries under their normal names instead (like other packagers do).
+    set(_defs "${_source}/icudefs.mk.in")
+    if(EXISTS "${_defs}")
+        file(READ "${_defs}" _text)
+        string(REPLACE "STATIC_PREFIX_WHEN_USED = s" "STATIC_PREFIX_WHEN_USED =" _text "${_text}")
+        string(REPLACE "STATIC_PREFIX = s" "STATIC_PREFIX =" _text "${_text}")
+        file(WRITE "${_defs}" "${_text}")
+        message(STATUS "pkg_icu_prepare: removed the static library prefix in ${_defs}")
+    endif()
+
+    # 3) MinGW install layout: the mh-mingw fragments set
+    #    MINGW_MOVEDLLSTOBINDIR=YES, which moves the ICU data library into bin/
+    #    and leaves only the stubdata libicudt.a in lib/. Consumers that link
+    #    -licudt from lib/ then get an empty data library (U_FILE_ACCESS_ERROR,
+    #    0 converters). We build static only (no DLLs), so install the data
+    #    library into lib/ like the shared-install packages do.
+    foreach(_frag IN ITEMS mh-mingw64 mh-mingw)
+        set(_frag_file "${_source}/config/${_frag}")
+        if(EXISTS "${_frag_file}")
+            file(READ "${_frag_file}" _text)
+            string(REPLACE "MINGW_MOVEDLLSTOBINDIR = YES" "MINGW_MOVEDLLSTOBINDIR = NO" _text "${_text}")
+            file(WRITE "${_frag_file}" "${_text}")
+        endif()
+    endforeach()
+    message(STATUS "pkg_icu_prepare: ICU data library installs into lib (MinGW static build)")
+endfunction()
 
 # Version of an install root; used before the package is declared so that an
 # auto-discovered install outside the requested range can be rejected early.

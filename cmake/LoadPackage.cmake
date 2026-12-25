@@ -672,6 +672,16 @@ function(_loader_probe_version name root out)
     endif()
 endfunction()
 
+# Optional recipe hook called after the archive is extracted and before it is
+# configured/built: pkg_<ident>_prepare(<archive root>). Recipes use it to patch
+# source files (for example compiler incompatibilities in released tarballs).
+function(_loader_prepare_source name root)
+    string(MAKE_C_IDENTIFIER "${name}" _ident)
+    if(COMMAND "pkg_${_ident}_prepare")
+        cmake_language(CALL "pkg_${_ident}_prepare" "${root}")
+    endif()
+endfunction()
+
 # Validate a resolved version against the requested [min, max] range.
 # Bounds may be "NONE"; the check is skipped when both are NONE.
 function(_loader_validate_version name version min_version max_version)

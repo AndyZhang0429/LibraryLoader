@@ -18,6 +18,7 @@
 function(pkg_source_build name)
     _loader_download(_archive)
     _loader_extract("${_archive}" _root)
+    _loader_prepare_source("${name}" "${_root}")
 
     if(PKG_BUILD_SYSTEM STREQUAL "cmake")
         set(_build "${PKG_WORK_DIR}/build")
