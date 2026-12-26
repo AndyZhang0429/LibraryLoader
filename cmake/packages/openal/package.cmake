@@ -20,9 +20,55 @@ set(PKG_URLS
 
 function(pkg_openal_declare)
     if(TARGET OpenAL::OpenAL)
+        set(PKG_TARGETS OpenAL::OpenAL PARENT_SCOPE)
         return()
     endif()
 
+    # 1) OpenAL Soft installs a CMake package (lib/cmake/OpenAL). Its
+    #    OpenAL::OpenAL target knows the include directories, whether the
+    #    library is static (AL_LIBTYPE_STATIC for the headers; otherwise the AL
+    #    headers declare __imp_al* symbols a static library does not provide)
+    #    and which platform libraries the Windows backends need (winmm, avrt,
+    #    ...). Use it when the install provides one.
+    set(_openal_config "")
+    foreach(_dir IN ITEMS
+            "${PKG_PREFIX}/lib/cmake/OpenAL"
+            "${PKG_PREFIX}/lib64/cmake/OpenAL"
+            "${PKG_PREFIX}/share/cmake/OpenAL")
+        if(EXISTS "${_dir}/OpenALConfig.cmake")
+            set(_openal_config "${_dir}")
+            break()
+        endif()
+    endforeach()
+    if(_openal_config)
+        set(OpenAL_DIR "${_openal_config}" CACHE PATH
+            "OpenAL CMake package directory" FORCE)
+        find_package(OpenAL CONFIG QUIET)
+    endif()
+
+    if(TARGET OpenAL::OpenAL)
+        set(PKG_TARGETS OpenAL::OpenAL PARENT_SCOPE)
+        set(_openal_version "${OPENAL_VERSION_STRING}")
+        if(NOT _openal_version)
+            set(_openal_version "${OpenAL_VERSION_STRING}")
+        endif()
+        if(NOT _openal_version)
+            set(_openal_version "${OpenAL_VERSION}")
+        endif()
+        if(_openal_version)
+            set(PKG_RESOLVED_VERSION "${_openal_version}" PARENT_SCOPE)
+        endif()
+        register_package_dlls(
+            "${PKG_PREFIX}/bin/OpenAL32.dll"
+            "${PKG_PREFIX}/bin/OpenAL.dll"
+            "${PKG_PREFIX}/bin/*openal*.dll")
+        message(STATUS "load_package(openal): CMake package OpenAL (${_openal_version})")
+        return()
+    endif()
+
+    # 2) Older installs without the CMake package: import the headers and
+    #    library directly and carry what the headers and the Windows backends
+    #    need on the target.
     find_path(_OPENAL_INCLUDE_DIR AL/al.h
         HINTS "${PKG_PREFIX}"
         PATH_SUFFIXES include)
@@ -45,11 +91,18 @@ function(pkg_openal_declare)
     # A static OpenAL Soft still talks to the platform audio APIs.
     if(WIN32)
         set_property(TARGET OpenAL::OpenAL APPEND PROPERTY
-            INTERFACE_LINK_LIBRARIES "winmm;ole32")
+            INTERFACE_LINK_LIBRARIES "winmm;ole32;avrt")
+        # A static OpenAL Soft needs AL_LIBTYPE_STATIC for its consumers;
+        # otherwise the AL headers declare the API as dllimport (__imp_al*).
+        if(_OPENAL_LIBRARY MATCHES "\\.a$" AND NOT _OPENAL_LIBRARY MATCHES "\\.dll\\.a$")
+            set_property(TARGET OpenAL::OpenAL APPEND PROPERTY
+                INTERFACE_COMPILE_DEFINITIONS "AL_LIBTYPE_STATIC")
+        endif()
     endif()
 
-    # The OpenAL headers carry no library version, so cached/downloaded installs
-    # report PKG_VERSION; local installs need NONE bounds.
+    # The manual import carries no library version: cached/downloaded installs
+    # report PKG_VERSION and local installs without a CMake package need NONE
+    # bounds (the CMake package path above reports OPENAL_VERSION_STRING).
     register_package_dlls(
         "${PKG_PREFIX}/bin/OpenAL32.dll"
         "${PKG_PREFIX}/bin/*openal*.dll")

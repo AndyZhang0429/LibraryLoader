@@ -157,11 +157,12 @@ function(mirror_urls out)
     set(${out} ${_mirrored} ${ARGN} PARENT_SCOPE)
 endfunction()
 
-# Some distributions (MSYS2) put C runtime headers (pthread.h) in the same
-# include root as the package. When compiling with MinGW and linking against
-# MinGW's winpthread, those directories must come after the built-in headers;
-# otherwise pthread.h redirects pthread_cond_timedwait to the 64-bit variant,
-# which old runtimes do not provide.
+# Some distributions (MSYS2) put C runtime headers (pthread.h, wchar.h) in the
+# same include root as the package. When compiling with MinGW and linking
+# against MinGW's own C runtime, those directories must come after the
+# compiler's system headers; otherwise pthread.h/wchar.h shadow the active
+# toolchain's headers and the symbols do not match the runtime being linked
+# (for example __imp_wcsrtombs or pthread_cond_timedwait64).
 function(demote_runtime_includes)
     if(NOT MINGW)
         return()
@@ -180,11 +181,14 @@ function(demote_runtime_includes)
         set(_keep "")
         foreach(_dir IN LISTS _incs)
             if(EXISTS "${_dir}/pthread.h")
-                add_compile_options("-idirafter" "${_dir}")
-                # The directory is removed from INTERFACE_INCLUDE_DIRECTORIES;
-                # remember it for the generated IntelliSense configuration.
-                set_property(GLOBAL APPEND PROPERTY LOADER_DEMOTED_INCLUDE_DIRS "${_dir}")
-                message(STATUS "demote_runtime_includes: -idirafter ${_dir}")
+                get_property(_demoted GLOBAL PROPERTY LOADER_DEMOTED_INCLUDE_DIRS)
+                if(NOT "${_dir}" IN_LIST _demoted)
+                    add_compile_options("-idirafter" "${_dir}")
+                    # The directory is removed from INTERFACE_INCLUDE_DIRECTORIES;
+                    # remember it for the generated IntelliSense configuration.
+                    set_property(GLOBAL APPEND PROPERTY LOADER_DEMOTED_INCLUDE_DIRS "${_dir}")
+                    message(STATUS "demote_runtime_includes: -idirafter ${_dir}")
+                endif()
             else()
                 list(APPEND _keep "${_dir}")
             endif()
@@ -871,7 +875,28 @@ function(_loader_load_one name min_version max_version)
     if(NOT COMMAND "pkg_${_declare_ident}_declare")
         message(FATAL_ERROR "load_package(${name}): missing pkg_${_declare_ident}_declare()")
     endif()
+    # Snapshot the imported targets so that include demotion covers every
+    # target the recipe imports, even for recipes that do not list PKG_TARGETS.
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.21")
+        get_directory_property(_imported_before IMPORTED_TARGETS)
+    endif()
     cmake_language(CALL "pkg_${_declare_ident}_declare")
+
+    # Local and cached installs (MSYS2, prebuilt caches) often expose the whole
+    # toolchain include root on their imported targets. Its CRT headers would
+    # shadow the headers of the active compiler, so demote them for every
+    # package, not only for the ones whose recipe remembers to ask.
+    set(_demote_targets ${PKG_TARGETS})
+    if(DEFINED _imported_before)
+        get_directory_property(_imported_after IMPORTED_TARGETS)
+        list(REMOVE_ITEM _imported_after ${_imported_before})
+        list(APPEND _demote_targets ${_imported_after})
+    endif()
+    if(_demote_targets)
+        list(REMOVE_DUPLICATES _demote_targets)
+        demote_runtime_includes(${_demote_targets})
+    endif()
+
     _loader_check_version("${name}" "${min_version}" "${max_version}")
     _loader_register("${name}")
     if(PKG_TARGETS)

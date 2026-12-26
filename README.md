@@ -74,7 +74,16 @@ For each `load_package(<name> <min> <max>)` call, the loader runs:
    - the recipe has a download source (`PKG_URLS`, or `PKG_AUTO_DOWNLOAD ON`) -> download and build
    - there is no download source (Vulkan, Qt, ...) -> fail and show how to set the path in JSON
 7. **Version check**: the selected install must satisfy the requested `[min, max]` range
-8. **IntelliSense**: write the include directories of all loaded packages to `.vscode/c_cpp_properties.json`
+8. **Include hygiene**: every imported target of the package (and every target
+   created by a `find_package()` inside its declare function) goes through
+   `demote_runtime_includes()`. When a target's include directory contains C
+   runtime headers (for example MSYS2's `mingw64/include`, which ships
+   `pthread.h` and `wchar.h` next to the package headers), that directory is
+   removed from `INTERFACE_INCLUDE_DIRECTORIES` and added as `-idirafter`:
+   the active MinGW compiler's own headers win, while the package headers stay
+   reachable. This also runs for local and cached (`.ready`) imports, and the
+   demoted directories are still written to IntelliSense.
+9. **IntelliSense**: write the include directories of all loaded packages to `.vscode/c_cpp_properties.json`
 
 > The picker is currently implemented with Windows PowerShell. Other platforms skip the dialog and treat it as a cancellation.
 > The dialog is owned by an invisible topmost helper window, so it opens in front of the editor; that helper also provides the taskbar button, so the picker can be found and brought back from the taskbar.
@@ -359,6 +368,12 @@ without spaces. ICU adds `PKG_MAKE_SHELL` so make also runs inside
 bash with the shell's own `/usr/bin` tools on `PATH`; its source tarball extracts
 to `icu/source`, which is the `PKG_SOURCE_SUBDIR` the recipe uses. On Windows the
 static ICU target carries `U_STATIC_IMPLEMENTATION` for consumers.
+
+OpenAL Soft installs its own CMake package (`OpenAL::OpenAL`); the `openal` recipe
+uses it when present, so a static build carries `AL_LIBTYPE_STATIC` and the
+Windows system libraries its backends need (winmm, avrt, ...) on the target.
+Older installations without the CMake package are imported by hand and get the
+same `AL_LIBTYPE_STATIC` (static MinGW library) plus winmm/ole32/avrt.
 
 Header-only packages use `PKG_METHOD headers` with a `PKG_HEADERS` copy list: the
 archive is downloaded and extracted, then the listed files/directories (with

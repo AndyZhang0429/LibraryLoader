@@ -61,7 +61,6 @@ function(pkg_openssl_declare)
     endif()
 
     find_package(OpenSSL 3.0 REQUIRED)
-    demote_runtime_includes(OpenSSL::SSL OpenSSL::Crypto)
 
     # Report the actual imported version for the load_package() range check.
     if(OPENSSL_VERSION)

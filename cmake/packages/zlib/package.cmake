@@ -68,7 +68,6 @@ function(pkg_zlib_declare)
     endif()
 
     find_package(ZLIB REQUIRED)
-    demote_runtime_includes(ZLIB::ZLIB)
 
     if(ZLIB_VERSION_STRING)
         set(PKG_RESOLVED_VERSION "${ZLIB_VERSION_STRING}" PARENT_SCOPE)
