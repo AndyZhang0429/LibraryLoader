@@ -278,7 +278,9 @@ link_packages(app PRIVATE openssl zlib)
 
 ### `copy_package_dlls(<target>)`
 
-Copies registered package DLLs to the target's output directory (POST_BUILD). A no-op when there are no DLLs.
+Copies registered package DLLs to the target's output directory (POST_BUILD),
+together with any runtime support directories registered by packages (for
+example fontconfig's `etc/fonts`). A no-op when nothing was registered.
 
 ### `apply_warnings(<target>)`
 
@@ -290,7 +292,8 @@ Links libgcc/libstdc++ statically on MinGW. Called automatically by the entry po
 
 ### `install_layout(<target> [extra files...])`
 
-Installs the target, package DLLs and optional extra files into the install root.
+Installs the target, package DLLs, runtime support directories and optional
+extra files into the install root.
 
 ## Variables
 
@@ -323,7 +326,8 @@ Built-in recipes (downloaded and built from source unless noted):
 - general purpose: `fmt`, `spdlog`, `nlohmann_json`, `simdjson`, `lz4`, `libuv`, `cares`, `pcre2`, `icu`, `yaml-cpp`, `mbedtls`, `libsodium`
 - math: `gmp`, `mpfr`, `mpc`, `imath`
 - compression and archives: `xz`, `libarchive`
-- graphics and fonts: `glfw`, `sdl2`, `glm`, `imgui`, `imguizmo` (depends on `imgui`), `freetype`, `harfbuzz`
+- graphics and fonts: `glfw`, `sdl2`, `glm`, `imgui`, `imguizmo` (depends on `imgui`), `freetype`, `harfbuzz`, `librsvg`
+- media: `ffmpeg` (`libavformat`, `libavcodec`, `libavutil`, `libswscale`)
 - 3D asset loading: `cgltf`, `ufbx`, `assimp`
 - physics and animation: `jolt`, `bullet3`, `ozz-animation`
 - image codecs: `libpng`, `libjpeg-turbo`, `libjpeg` (IJG reference implementation), `libwebp`, `libtiff`, `openexr` (depends on `imath`), `basisu`
@@ -333,12 +337,55 @@ Built-in recipes (downloaded and built from source unless noted):
 - dialogs, processes, dynamic loading: `portable-file-dialogs`, `nativefiledialog-extended`, `reproc`, `dylib`
 - header-only: `stb`, `cgltf`, `miniaudio`, `sol2`, `entt`, `cereal`, `portable-file-dialogs`, `cli11`, `doctest`, `tomlplusplus`, `catch2` (installed by the `headers` method)
 - with dependencies: `libssh2` (`openssl`), `curl` (`openssl`, `zlib`, `zstd`, `brotli`, `nghttp2`), `mpfr` (`gmp`), `mpc` (`mpfr`), `libpng` (`zlib`), `vorbis` (`ogg`), `openexr` (`imath`)
-- local only, no download source: `vulkan`, `qt6`, `opencv`, `cuda`, `opencl`, `sqlite3`, `bzip2`, `protobuf`
+- local only, no download source: `vulkan`, `qt6`, `opencv`, `cuda`, `opencl`, `sqlite3`, `bzip2`, `protobuf`, `librsvg`
 
 Package names are case-insensitive everywhere: `load_package(ICU 78 NONE)`,
 `link_packages(app PRIVATE icu)`, `set(PKG_DEPENDS "GMP")`, `package_dependencies(DEPCASE ...)`
 and the keys of `library-loader.json` all refer to the same package and resolve to
 the recipe directory's spelling.
+
+### FFmpeg and librsvg
+
+The media/SVG pair used by the engine is loaded with the same API:
+
+```cmake
+load_package(ffmpeg NONE NONE)      # ffmpeg::avformat, ::avcodec, ::avutil, ::swscale
+load_package(librsvg 2.50 NONE)     # librsvg::librsvg
+link_packages(engineg PRIVATE ffmpeg librsvg)
+copy_package_dlls(engineg)
+```
+
+`ffmpeg` imports only `libavformat`, `libavcodec`, `libavutil` and `libswscale`.
+On Windows the recipe downloads the LGPL shared build from FFmpeg-Builds, which
+ships the headers, the import libraries and the DLLs. On other platforms it
+builds FFmpeg from the official tarball with `--disable-everything` and enables
+only the H.264/HEVC/VP8/VP9/AV1 decoders, the MOV/Matroska/AVI demuxers,
+swscale and the file protocol. Audio decoders, `libavfilter` and
+`libswresample` are disabled in that build and are not imported on Windows
+either. No audio support is linked.
+
+`librsvg` has no download source. Install it with the local package manager
+(MSYS2, vcpkg, Homebrew or the distribution) in a prefix that also contains
+its dependencies. Its imported target `librsvg::librsvg` carries the include
+and link requirements of `glib`/`gobject` (and `gio`), `cairo`,
+`gdk-pixbuf`, `pango`, `fontconfig`, `harfbuzz` and `freetype`; no separate
+`glib`, `cairo` or `gdk-pixbuf` packages are needed. The package also registers
+the runtime DLLs of that stack (including their common indirect dependencies).
+Only an install built with Pango/Fontconfig support can render SVG text;
+SVG rendering is static (no animation).
+
+On Windows keep the MSYS2 environment of the librsvg package and the active
+compiler the same (for example the MSYS2 UCRT64 toolchain for a UCRT64
+librsvg); mixing UCRT and MSVCRT runtimes can fail at runtime. If the current
+MSYS2 environment does not offer librsvg, use vcpkg or switch to the matching
+toolchain rather than mixing prefixes.
+
+On Windows, MSYS2 installs fontconfig's configuration as `etc/fonts`.
+`copy_package_dlls()` copies DLLs and `etc/fonts` next to the executable, which
+is where fontconfig looks when its DLL is deployed flat; a minimal `fonts.conf`
+that lists `WINDOWSFONTDIR` and `WINDOWSUSERFONTDIR` is generated when the
+prefix has no packaged configuration. This lets fontconfig find the Windows
+system fonts without requiring `FONTCONFIG_PATH` to point into MSYS2.
 
 `libssh2`, `curl`, `mpfr` and `mpc` are the reference for `PKG_DEPENDS`: loading
 them loads and declares their prerequisites first, and their build steps receive
@@ -417,6 +464,11 @@ Each package lives in `cmake/packages/<name>/package.cmake` and may declare:
 | `PKG_METHOD` | Explicit install method (usually unnecessary; inferred from the recipe); `headers` installs a header-only archive without building |
 | `PKG_HEADERS` | Copy list for `PKG_METHOD headers`: `src` or `src=dst` relative to the archive root; plain paths are installed under `include/`, globs are expanded |
 | `PKG_CMAKE_TEMPLATE` | CMakeLists.txt template written into the extracted source for projects without their own build system (for example `imgui`) |
+
+A recipe can register runtime support directories with
+`register_package_runtime_dir(<source_dir> <destination>)`; `copy_package_dlls()`
+and `install_layout()` copy them next to the executable. `librsvg` uses this for
+fontconfig's `etc/fonts` on Windows.
 
 A recipe should also set `PKG_VERSION` to the version it provides. Its
 `pkg_<name>_declare()` may set `PKG_RESOLVED_VERSION` in `PARENT_SCOPE` to the version

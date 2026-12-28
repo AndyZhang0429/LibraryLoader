@@ -16,6 +16,18 @@ function(install_layout target)
         install(FILES ${_dlls} DESTINATION .)
     endif()
 
+    # Runtime configuration trees registered by packages (for example
+    # fontconfig's etc/fonts), installed at the same relative location.
+    get_property(_runtime_dirs GLOBAL PROPERTY PACKAGE_RUNTIME_DIRS)
+    foreach(_entry IN LISTS _runtime_dirs)
+        string(REPLACE "|" ";" _parts "${_entry}")
+        list(GET _parts 0 _src)
+        list(GET _parts 1 _dst)
+        if(EXISTS "${_src}")
+            install(DIRECTORY "${_src}/" DESTINATION "${_dst}")
+        endif()
+    endforeach()
+
     foreach(_file IN LISTS ARGN)
         if(EXISTS "${_file}")
             install(FILES "${_file}" DESTINATION .)

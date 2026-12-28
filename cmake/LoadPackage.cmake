@@ -211,12 +211,44 @@ function(register_package_dlls)
     endforeach()
     if(_found)
         list(REMOVE_DUPLICATES _found)
-        list(LENGTH _found _dll_count)
-        message(STATUS "register_package_dlls: ${_dll_count} DLL(s) registered")
+        # Several packages can legitimately ship the same runtime dependency
+        # (for example a shared libgcc or a transitive DLL). Register each DLL
+        # only once so the copy commands do not repeat work.
+        get_property(_registered GLOBAL PROPERTY PACKAGE_DLLS)
+        set(_new "")
         foreach(_dll IN LISTS _found)
+            if(NOT "${_dll}" IN_LIST _registered)
+                list(APPEND _new "${_dll}")
+            endif()
+        endforeach()
+        if(NOT _new)
+            return()
+        endif()
+        list(LENGTH _new _dll_count)
+        message(STATUS "register_package_dlls: ${_dll_count} DLL(s) registered")
+        foreach(_dll IN LISTS _new)
             message(VERBOSE "register_package_dlls: ${_dll}")
         endforeach()
-        set_property(GLOBAL APPEND PROPERTY PACKAGE_DLLS ${_found})
+        set_property(GLOBAL APPEND PROPERTY PACKAGE_DLLS ${_new})
+    endif()
+endfunction()
+
+# Register a runtime support directory (for example fontconfig's etc/fonts).
+# copy_package_dlls() copies the directory contents next to the executable, so a
+# DLL that resolves its configuration relative to its own location finds it.
+# destination is relative to the executable directory and may be empty for ".".
+function(register_package_runtime_dir source_dir destination)
+    if(NOT IS_DIRECTORY "${source_dir}")
+        return()
+    endif()
+    if("${destination}" STREQUAL "")
+        set(destination ".")
+    endif()
+    get_property(_dirs GLOBAL PROPERTY PACKAGE_RUNTIME_DIRS)
+    set(_entry "${source_dir}|${destination}")
+    if(NOT "${_entry}" IN_LIST _dirs)
+        set_property(GLOBAL APPEND PROPERTY PACKAGE_RUNTIME_DIRS "${_entry}")
+        message(STATUS "register_package_runtime_dir: ${source_dir} -> ${destination}")
     endif()
 endfunction()
 
@@ -1032,13 +1064,27 @@ function(copy_package_dlls target)
     endif()
 
     get_property(_dlls GLOBAL PROPERTY PACKAGE_DLLS)
-    if(NOT _dlls)
+    get_property(_runtime_dirs GLOBAL PROPERTY PACKAGE_RUNTIME_DIRS)
+    if(NOT _dlls AND NOT _runtime_dirs)
         return()
     endif()
 
-    add_custom_command(TARGET "${target}" POST_BUILD
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                ${_dlls}
-                "$<TARGET_FILE_DIR:${target}>"
-        COMMENT "Copying package DLLs to $<TARGET_FILE_DIR:${target}>")
+    if(_dlls)
+        add_custom_command(TARGET "${target}" POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    ${_dlls}
+                    "$<TARGET_FILE_DIR:${target}>"
+            COMMENT "Copying package DLLs to $<TARGET_FILE_DIR:${target}>")
+    endif()
+
+    # Runtime configuration trees, for example fontconfig's etc/fonts.
+    foreach(_entry IN LISTS _runtime_dirs)
+        string(REPLACE "|" ";" _parts "${_entry}")
+        list(GET _parts 0 _src)
+        list(GET _parts 1 _dst)
+        add_custom_command(TARGET "${target}" POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_directory
+                    "${_src}" "$<TARGET_FILE_DIR:${target}>/${_dst}"
+            COMMENT "Copying package runtime files to $<TARGET_FILE_DIR:${target}>/${_dst}")
+    endforeach()
 endfunction()
