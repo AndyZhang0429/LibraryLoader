@@ -47,13 +47,13 @@ link_packages(loader_demo PRIVATE
     openssl boost zlib nghttp2 brotli zstd
     fmt spdlog nlohmann_json lz4 libuv cares pcre2
     libssh2 curl icu gmp)
-copy_package_binaries(loader_demo)
+copy_package_dlls(loader_demo)
 apply_warnings(loader_demo)
 install_layout(loader_demo)
 
 # Graphics smoke test: GLM math + GLFW window + Vulkan instance.
 add_executable(test_graphics example/test/test_graphics.cpp)
 link_packages(test_graphics PRIVATE glfw glm vulkan)
-copy_package_binaries(test_graphics)
+copy_package_dlls(test_graphics)
 apply_warnings(test_graphics)
 install_layout(test_graphics)
