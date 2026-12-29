@@ -62,8 +62,6 @@ function(pkg_zstd_declare)
     # A local install may provide an import library (MSYS2 ships libzstd.dll.a
     # plus bin/libzstd.dll), in which case the DLL has to be deployed next to the
     # executable; a static install simply matches no file here.
-    register_package_dlls("${PKG_PREFIX}/bin/*zstd*.dll")
-
     _loader_version_from_file("${_ZSTD_INCLUDE_DIR}/zstd.h" "ZSTD_VERSION_MAJOR[ \t]+([0-9]+)" _zstd_major)
     _loader_version_from_file("${_ZSTD_INCLUDE_DIR}/zstd.h" "ZSTD_VERSION_MINOR[ \t]+([0-9]+)" _zstd_minor)
     _loader_version_from_file("${_ZSTD_INCLUDE_DIR}/zstd.h" "ZSTD_VERSION_RELEASE[ \t]+([0-9]+)" _zstd_release)

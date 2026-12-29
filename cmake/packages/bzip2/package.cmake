@@ -53,6 +53,4 @@ function(pkg_bzip2_declare)
     if(NOT "${_version}" STREQUAL "")
         set(PKG_RESOLVED_VERSION "${_version}" PARENT_SCOPE)
     endif()
-
-    register_package_dlls("${PKG_PREFIX}/bin/libbz2*.dll" "${PKG_PREFIX}/bin/bz2*.dll")
 endfunction()

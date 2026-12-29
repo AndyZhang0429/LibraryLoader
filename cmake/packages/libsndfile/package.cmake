@@ -37,6 +37,4 @@ function(pkg_libsndfile_declare)
     set_target_properties(sndfile::sndfile PROPERTIES
         IMPORTED_LOCATION "${_SNDFILE_LIBRARY}"
         INTERFACE_INCLUDE_DIRECTORIES "${_SNDFILE_INCLUDE_DIR}")
-
-    register_package_dlls("${PKG_PREFIX}/bin/libsndfile*.dll")
 endfunction()

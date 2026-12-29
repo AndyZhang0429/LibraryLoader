@@ -46,6 +46,4 @@ function(pkg_googletest_declare)
     endif()
 
     set(PKG_TARGETS "${_targets}" PARENT_SCOPE)
-
-    register_package_dlls("${PKG_PREFIX}/bin/gtest*.dll")
 endfunction()

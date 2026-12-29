@@ -1,5 +1,5 @@
 # Package loading core: load_package(<name> <min> <max>) / link_packages() /
-# copy_package_dlls().
+# copy_package_binaries().
 # Normally included through LibraryLoader.cmake; it can also be included directly.
 #
 # Layout:
@@ -249,44 +249,9 @@ function(demote_runtime_includes)
     endforeach()
 endfunction()
 
-# Register DLLs from a package directory as runtime dependencies (used by
-# copy_package_dlls / install_layout). Arguments are glob expressions, e.g.
-# register_package_dlls("${PKG_PREFIX}/bin/*.dll").
-function(register_package_dlls)
-    set(_found "")
-    foreach(_pattern IN LISTS ARGN)
-        file(GLOB _glob ${_pattern})
-        if(_glob)
-            list(APPEND _found ${_glob})
-        endif()
-    endforeach()
-    if(_found)
-        list(REMOVE_DUPLICATES _found)
-        # Several packages can legitimately ship the same runtime dependency
-        # (for example a shared libgcc or a transitive DLL). Register each DLL
-        # only once so the copy commands do not repeat work.
-        get_property(_registered GLOBAL PROPERTY PACKAGE_DLLS)
-        set(_new "")
-        foreach(_dll IN LISTS _found)
-            if(NOT "${_dll}" IN_LIST _registered)
-                list(APPEND _new "${_dll}")
-            endif()
-        endforeach()
-        if(NOT _new)
-            return()
-        endif()
-        list(LENGTH _new _dll_count)
-        message(STATUS "register_package_dlls: ${_dll_count} DLL(s) registered")
-        foreach(_dll IN LISTS _new)
-            message(VERBOSE "register_package_dlls: ${_dll}")
-        endforeach()
-        set_property(GLOBAL APPEND PROPERTY PACKAGE_DLLS ${_new})
-    endif()
-endfunction()
-
 # Register a runtime support directory (for example fontconfig's etc/fonts).
-# copy_package_dlls() copies the directory contents next to the executable, so a
-# DLL that resolves its configuration relative to its own location finds it.
+# copy_package_binaries() copies the directory contents next to the executable,
+# so a DLL that resolves its configuration relative to its own location finds it.
 # destination is relative to the executable directory and may be empty for ".".
 function(register_package_runtime_dir source_dir destination)
     if(NOT IS_DIRECTORY "${source_dir}")
@@ -541,6 +506,13 @@ function(_loader_register name)
     # Remember where the package lives: recipes of packages that depend on it can
     # point their build steps at it (for example -DOPENSSL_ROOT_DIR=<prefix>).
     set_property(GLOBAL PROPERTY "LOADER_PACKAGE_PREFIX_${name}" "${PKG_PREFIX}")
+
+    # Deployment task: copy the complete bin/ directory of every loaded
+    # package. Downloaded packages were normalized before this point, so their
+    # bin/ contains all runtime files; local installs are registered as-is.
+    if(IS_DIRECTORY "${PKG_PREFIX}/bin")
+        register_package_runtime_dir("${PKG_PREFIX}/bin" "")
+    endif()
 endfunction()
 
 # ------------------------------------------------------------
@@ -1125,33 +1097,24 @@ function(link_packages target)
     target_link_libraries("${target}" ${_visibility} ${_targets})
 endfunction()
 
-# Copy the DLLs of loaded packages next to the target's output directory
-# (so double-clicking the exe works on Windows as well).
-function(copy_package_dlls target)
+# Copy the registered runtime directories of loaded packages (each package's
+# complete bin/ directory and explicit runtime trees such as etc/fonts) next to
+# the target's output directory.
+function(copy_package_binaries target)
     if(NOT TARGET "${target}")
-        message(FATAL_ERROR "copy_package_dlls(${target}): target does not exist")
+        message(FATAL_ERROR "copy_package_binaries(${target}): target does not exist")
     endif()
 
     get_target_property(_type "${target}" TYPE)
-    if(_type STREQUAL "INTERFACE_LIBRARY")
+    if(_type STREQUAL "INTERFACE_LIBRARY" OR _type STREQUAL "OBJECT_LIBRARY")
         return()
     endif()
 
-    get_property(_dlls GLOBAL PROPERTY PACKAGE_DLLS)
     get_property(_runtime_dirs GLOBAL PROPERTY PACKAGE_RUNTIME_DIRS)
-    if(NOT _dlls AND NOT _runtime_dirs)
+    if(NOT _runtime_dirs)
         return()
     endif()
 
-    if(_dlls)
-        add_custom_command(TARGET "${target}" POST_BUILD
-            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                    ${_dlls}
-                    "$<TARGET_FILE_DIR:${target}>"
-            COMMENT "Copying package DLLs to $<TARGET_FILE_DIR:${target}>")
-    endif()
-
-    # Runtime configuration trees, for example fontconfig's etc/fonts.
     foreach(_entry IN LISTS _runtime_dirs)
         string(REPLACE "|" ";" _parts "${_entry}")
         list(GET _parts 0 _src)
@@ -1161,4 +1124,12 @@ function(copy_package_dlls target)
                     "${_src}" "$<TARGET_FILE_DIR:${target}>/${_dst}"
             COMMENT "Copying package runtime files to $<TARGET_FILE_DIR:${target}>/${_dst}")
     endforeach()
+endfunction()
+
+# Deprecated compatibility name. Packages now register their complete bin/
+# directory as a runtime deployment task; use copy_package_binaries().
+function(copy_package_dlls target)
+    message(DEPRECATION
+        "copy_package_dlls(${target}) is deprecated; use copy_package_binaries(${target})")
+    copy_package_binaries("${target}")
 endfunction()

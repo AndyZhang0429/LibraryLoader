@@ -38,7 +38,7 @@ add_executable(demo main.cpp)
 # OpenSSL::SSL / ZLIB::ZLIB / brotli::dec / zstd::libzstd ...
 link_packages(demo PRIVATE openssl zlib brotli zstd nghttp2 boost)
 
-copy_package_dlls(demo)   # copy package DLLs next to the executable
+copy_package_binaries(demo)  # deploy each package's bin/ and runtime trees
 apply_warnings(demo)      # common compiler warnings
 install_layout(demo)      # install the executable and DLLs with cmake --install
 ```
@@ -218,7 +218,7 @@ LibraryLoader/
 │  ├─ LibraryLoader.cmake      # single entry point: submodules, toolchain, static runtime
 │  ├─ PackageConfig.cmake      # JSON config, auto-discovery, ask_package_path()
 │  ├─ DependencyGraph.cmake    # PKG_DEPENDS graph, preprocessed prerequisites (cached)
-│  ├─ LoadPackage.cmake        # load_package / link_packages / copy_package_dlls
+│  ├─ LoadPackage.cmake        # load_package / link_packages / copy_package_binaries
 │  ├─ Intellisense.cmake       # automatic IntelliSense generation (internal)
 │  ├─ StaticRuntime.cmake      # static_runtime()
 │  ├─ CompilerWarnings.cmake   # apply_warnings()
@@ -276,11 +276,24 @@ add_executable(app main.cpp)
 link_packages(app PRIVATE openssl zlib)
 ```
 
-### `copy_package_dlls(<target>)`
+### `copy_package_binaries(<target>)`
 
-Copies registered package DLLs to the target's output directory (POST_BUILD),
-together with any runtime support directories registered by packages (for
-example fontconfig's `etc/fonts`). A no-op when nothing was registered.
+Deploys the complete `bin/` directory of every loaded package to the target's
+output directory (POST_BUILD), together with the explicit runtime directories
+registered by packages (for example fontconfig's `etc/fonts`). The loader
+registers a package's `bin/` directory as a deployment task when the package is
+loaded; downloaded packages are normalized first, so their `bin/` contains the
+complete runtime set, including transitive DLLs such as FFmpeg's
+`swresample-*.dll` or librsvg's `textstyle.dll`. A no-op when no package has a
+`bin/` directory or runtime tree.
+
+For local installs, the registered `bin/` is the package prefix's `bin/`
+directory. If that prefix is a shared environment (for example an MSYS2
+`mingw64/` root), the whole environment `bin/` is deployed; use a
+package-specific prefix when a smaller output is required.
+
+`copy_package_dlls(<target>)` is the deprecated compatibility name: it forwards
+to `copy_package_binaries()` and emits a CMake deprecation message.
 
 ### `apply_warnings(<target>)`
 
@@ -352,7 +365,7 @@ The media/SVG pair used by the engine is loaded with the same API:
 load_package(ffmpeg NONE NONE)      # ffmpeg::avformat, ::avcodec, ::avutil, ::swscale
 load_package(librsvg 2.50 NONE)     # librsvg::librsvg
 link_packages(engineg PRIVATE ffmpeg librsvg)
-copy_package_dlls(engineg)
+copy_package_binaries(engineg)
 ```
 
 `ffmpeg` imports only `libavformat`, `libavcodec`, `libavutil` and `libswscale`.
@@ -368,9 +381,10 @@ On Windows, `librsvg` prefers the prebuilt GTK3 development bundle published by
 gvsbuild, which carries the headers, import libraries and DLLs of the complete
 SVG stack. The bundle is much larger than the SVG stack (it also contains GTK,
 GStreamer, C++ wrappers and PDB files); the recipe's
-`pkg_librsvg_normalize()` hook prunes the extracted tree to the SVG stack before
-installing it, so the cache contains only the required headers, import libraries
-and runtime DLLs. The default gvsbuild release is `2025.2.0` (librsvg 2.59.2);
+`pkg_librsvg_normalize()` hook keeps the headers and import libraries of the SVG
+stack, drops PDBs/tools, and keeps every runtime DLL from the bundle so
+transitive imports such as `textstyle.dll` are present. The default gvsbuild
+release is `2025.2.0` (librsvg 2.59.2);
 set `-DLIBRSVG_GVSBUILD_VERSION=<release>` to use another gvsbuild release.
 On other platforms, or when no prebuilt is available, install librsvg with the
 local package manager (MSYS2, vcpkg, Homebrew or the distribution) in a prefix
@@ -379,8 +393,8 @@ that also contains its dependencies.
 Its imported target `librsvg::librsvg` carries the include and link requirements
 of `glib`/`gobject` (and `gio`), `cairo`, `gdk-pixbuf`, `pango`, `fontconfig`,
 `harfbuzz` and `freetype`; no separate `glib`, `cairo` or `gdk-pixbuf` packages
-are needed. The package also registers the runtime DLLs of that stack (including
-their common indirect dependencies). Only an install built with
+are needed. The package's complete `bin/` directory is deployed by
+`copy_package_binaries()`, including its indirect runtime imports. Only an install built with
 Pango/Fontconfig support can render SVG text; SVG rendering is static (no
 animation).
 
@@ -392,7 +406,7 @@ runtime (`vcruntime140.dll` and `vcruntime140_1.dll`) must be available at run
 time (Windows 10 and newer provide the UCRT itself).
 
 On Windows, both the prebuilt and MSYS2 installations ship fontconfig's
-configuration as `etc/fonts`. `copy_package_dlls()` copies DLLs and `etc/fonts`
+configuration as `etc/fonts`. `copy_package_binaries()` deploys `bin/` and `etc/fonts`
 next to the executable, which is where fontconfig looks when its DLL is deployed
 flat; a minimal `fonts.conf` that lists `WINDOWSFONTDIR` and
 `WINDOWSUSERFONTDIR` is generated when the prefix has no packaged
@@ -409,8 +423,8 @@ missing the picker asks for the SDK root and the choice is stored in
 `library-loader.json`; canceling the picker fails with instructions instead of
 downloading. `qt6` imports `QT6_COMPONENTS` (`Core;Gui;Widgets` by default),
 `opencv` imports `OPENCV_COMPONENTS` (`core;imgproc;imgcodecs`) and `cuda`
-imports `CUDA_COMPONENTS` (`cudart`). Qt runtime plugins are not covered by
-`register_package_dlls()`; deploy them with `windeployqt`.
+imports `CUDA_COMPONENTS` (`cudart`). Qt runtime plugins are not under the
+package's `bin/`; deploy them with `windeployqt`.
 
 `icu`, `gmp`, `mpfr`, `mpc`, `xz` and `libsodium` build with their own configure
 script and makefiles (`PKG_BUILD_SYSTEM make` plus `PKG_CONFIGURE_COMMAND`); on
@@ -480,9 +494,9 @@ Each package lives in `cmake/packages/<name>/package.cmake` and may declare:
 | `PKG_CMAKE_TEMPLATE` | CMakeLists.txt template written into the extracted source for projects without their own build system (for example `imgui`) |
 
 A recipe can register runtime support directories with
-`register_package_runtime_dir(<source_dir> <destination>)`; `copy_package_dlls()`
-and `install_layout()` copy them next to the executable. `librsvg` uses this for
-fontconfig's `etc/fonts` on Windows.
+`register_package_runtime_dir(<source_dir> <destination>)`;
+`copy_package_binaries()` and `install_layout()` copy them next to the
+executable. `librsvg` uses this for fontconfig's `etc/fonts` on Windows.
 
 A recipe may also provide `pkg_<name>_normalize(<root>)`. It is called after the
 download/extraction step (for `prebuilt` and `headers` with the extracted archive
@@ -565,7 +579,7 @@ A successfully downloaded archive is kept in `<PACKAGE_CACHE_DIR>/_work/<name>-<
 | Four includes such as `include(LoadPackage)` | `include(LibraryLoader.cmake)` once |
 | `mt_load_package(openssl)` | `load_package(openssl NONE NONE)` |
 | `load_package(a b c ...)` (several names) | one `load_package(<name> <min> <max>)` call per package |
-| `mt_copy_package_dlls(t)` | `copy_package_dlls(t)` |
+| `mt_copy_package_dlls(t)` | `copy_package_binaries(t)` |
 | `mt_apply_warnings(t)` | `apply_warnings(t)` |
 | `mt_static_runtime()` | `static_runtime()` (called automatically by default) |
 | `mt_install_layout()` | `install_layout(t)` |

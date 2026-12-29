@@ -80,6 +80,4 @@ function(pkg_lz4_declare)
         set(PKG_RESOLVED_VERSION
             "${_lz4_major}.${_lz4_minor}.${_lz4_release}" PARENT_SCOPE)
     endif()
-
-    register_package_dlls("${PKG_PREFIX}/bin/*lz4*.dll")
 endfunction()

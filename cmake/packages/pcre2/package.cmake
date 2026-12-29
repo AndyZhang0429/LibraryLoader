@@ -62,6 +62,4 @@ function(pkg_pcre2_declare)
     if(NOT "${_pcre2_major}" STREQUAL "" AND NOT "${_pcre2_minor}" STREQUAL "")
         set(PKG_RESOLVED_VERSION "${_pcre2_major}.${_pcre2_minor}" PARENT_SCOPE)
     endif()
-
-    register_package_dlls("${PKG_PREFIX}/bin/*pcre2*.dll")
 endfunction()

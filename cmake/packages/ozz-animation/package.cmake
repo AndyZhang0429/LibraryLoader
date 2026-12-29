@@ -55,6 +55,4 @@ function(pkg_ozz_animation_declare)
     add_library(ozz::ozz INTERFACE IMPORTED GLOBAL)
     set_target_properties(ozz::ozz PROPERTIES
         INTERFACE_LINK_LIBRARIES "ozz::animation;ozz::base")
-
-    register_package_dlls("${PKG_PREFIX}/bin/ozz*.dll")
 endfunction()

@@ -71,6 +71,4 @@ function(pkg_libuv_declare)
         set(PKG_RESOLVED_VERSION
             "${_uv_major}.${_uv_minor}.${_uv_patch}" PARENT_SCOPE)
     endif()
-
-    register_package_dlls("${PKG_PREFIX}/bin/*uv*.dll")
 endfunction()

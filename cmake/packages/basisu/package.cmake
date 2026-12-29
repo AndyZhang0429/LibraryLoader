@@ -35,6 +35,4 @@ function(pkg_basisu_declare)
     set_target_properties(basisu::transcoder PROPERTIES
         IMPORTED_LOCATION "${_BASISU_LIBRARY}"
         INTERFACE_INCLUDE_DIRECTORIES "${_BASISU_INCLUDE_DIR}")
-
-    register_package_dlls("${PKG_PREFIX}/bin/basisu*.dll")
 endfunction()

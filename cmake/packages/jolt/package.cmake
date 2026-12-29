@@ -39,6 +39,4 @@ function(pkg_jolt_declare)
     set_target_properties(jolt::jolt PROPERTIES
         IMPORTED_LOCATION "${_JOLT_LIBRARY}"
         INTERFACE_INCLUDE_DIRECTORIES "${_JOLT_INCLUDE_DIR}")
-
-    register_package_dlls("${PKG_PREFIX}/bin/Jolt*.dll")
 endfunction()

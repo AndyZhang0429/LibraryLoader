@@ -54,6 +54,4 @@ function(pkg_libwebp_declare)
         set_property(TARGET webp::webp APPEND PROPERTY
             INTERFACE_LINK_LIBRARIES "${_libraries}")
     endif()
-
-    register_package_dlls("${PKG_PREFIX}/bin/webp*.dll")
 endfunction()

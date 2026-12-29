@@ -83,6 +83,4 @@ function(pkg_vorbis_declare)
         set_property(TARGET vorbis::vorbisfile APPEND PROPERTY
             INTERFACE_LINK_LIBRARIES "vorbis::vorbis;ogg::ogg")
     endif()
-
-    register_package_dlls("${PKG_PREFIX}/bin/vorbis*.dll")
 endfunction()

@@ -64,7 +64,5 @@ function(pkg_libjpeg_declare)
 
     # The IJG headers carry no release version macro (JPEG_LIB_VERSION is the
     # ABI level), so the recipe version is used for cache builds only.
-    register_package_dlls(
-        "${PKG_PREFIX}/bin/jpeg*.dll"
-        "${PKG_PREFIX}/bin/libjpeg*.dll")
+
 endfunction()

@@ -179,22 +179,16 @@ function(pkg_librsvg_normalize root)
         endforeach()
     endif()
 
-    # Runtime DLLs. Keep both the MSYS2 names (lib*.dll) and the names used by
-    # gvsbuild (glib-2.0-0.dll, rsvg-2-2.dll, ...), and drop PDBs and tools.
-    set(_keep_dll_stems
-        "rsvg|librsvg|glib|gobject|gio|gmodule|gthread|cairo|gdk_pixbuf|gdk-pixbuf"
-        "pango|fontconfig|harfbuzz|freetype|xml2|libxml2|pixman|png|zlib|ffi"
-        "expat|intl|iconv|fribidi|jpeg|turbojpeg|tiff|gettext|asprintf"
-        "graphite2|bz2|brotli|thai|datrie|zstd|lzma|pcre2|winpthread|gcc_s"
-        "stdc\\+\\+|vcruntime")
-    string(REPLACE ";" "|" _keep_dll_stems "${_keep_dll_stems}")
+    # Keep every runtime DLL. A curated DLL list misses transitive imports
+    # (for example gettextsrc -> textstyle.dll), so only debug symbols and
+    # tools are dropped from bin/. The central package deployment copies the
+    # complete bin/ directory afterwards.
     if(IS_DIRECTORY "${root}/bin")
         file(GLOB _entries "${root}/bin/*")
         foreach(_entry IN LISTS _entries)
             get_filename_component(_name "${_entry}" NAME)
             if(IS_DIRECTORY "${_entry}"
-               OR NOT _name MATCHES "\\.dll$"
-               OR NOT _name MATCHES "^(lib)?(${_keep_dll_stems})")
+               OR NOT _name MATCHES "\\.dll$")
                 file(REMOVE_RECURSE "${_entry}")
             endif()
         endforeach()
@@ -401,60 +395,10 @@ function(pkg_librsvg_declare)
         set(PKG_RESOLVED_VERSION "${_librsvg_version}" PARENT_SCOPE)
     endif()
 
-    # Deploy every DLL of the stack, plus their common indirect runtime
-    # dependencies found in the same prefix.
-    register_package_dlls(
-        "${PKG_PREFIX}/bin/*rsvg-2*.dll"
-        "${PKG_PREFIX}/bin/*glib-2.0-*.dll"
-        "${PKG_PREFIX}/bin/*gobject-2.0-*.dll"
-        "${PKG_PREFIX}/bin/*gio-2.0-*.dll"
-        "${PKG_PREFIX}/bin/*gmodule-2.0-*.dll"
-        "${PKG_PREFIX}/bin/*gthread-2.0-*.dll"
-        "${PKG_PREFIX}/bin/*cairo-2.dll" "${PKG_PREFIX}/bin/*cairo-gobject-2.dll"
-        "${PKG_PREFIX}/bin/*gdk_pixbuf-2.0-*.dll"
-        "${PKG_PREFIX}/bin/*gdk-pixbuf-2.0-*.dll"
-        "${PKG_PREFIX}/bin/*pango-1.0-*.dll"
-        "${PKG_PREFIX}/bin/*pangocairo-1.0-*.dll"
-        "${PKG_PREFIX}/bin/*pangoft2-1.0-*.dll"
-        "${PKG_PREFIX}/bin/*pangowin32-1.0-*.dll"
-        "${PKG_PREFIX}/bin/*fontconfig*.dll"
-        "${PKG_PREFIX}/bin/*harfbuzz*.dll"
-        "${PKG_PREFIX}/bin/*freetype*.dll"
-        "${PKG_PREFIX}/bin/*xml2*.dll"
-        "${PKG_PREFIX}/bin/*pixman-1-*.dll"
-        "${PKG_PREFIX}/bin/*png*.dll"
-        "${PKG_PREFIX}/bin/*zstd*.dll" "${PKG_PREFIX}/bin/zlib1.dll"
-        "${PKG_PREFIX}/bin/*bz2*.dll"
-        "${PKG_PREFIX}/bin/*brotli*.dll"
-        "${PKG_PREFIX}/bin/*graphite2*.dll"
-        "${PKG_PREFIX}/bin/*expat*.dll"
-        "${PKG_PREFIX}/bin/*intl*.dll" "${PKG_PREFIX}/bin/*iconv*.dll"
-        "${PKG_PREFIX}/bin/*ffi-*.dll"
-        "${PKG_PREFIX}/bin/*pcre2-8-*.dll"
-        "${PKG_PREFIX}/bin/*thai*.dll" "${PKG_PREFIX}/bin/*datrie*.dll"
-        "${PKG_PREFIX}/bin/*fribidi*.dll"
-        "${PKG_PREFIX}/bin/*lzma*.dll"
-        "${PKG_PREFIX}/bin/*jpeg*.dll" "${PKG_PREFIX}/bin/*tiff*.dll"
-        "${PKG_PREFIX}/bin/*gettext*.dll" "${PKG_PREFIX}/bin/*asprintf*.dll"
-        "${PKG_PREFIX}/bin/vcruntime*.dll")
-
-    # Shared MSYS2/vcpkg builds also import the MinGW C++ runtime.
-    get_target_property(_librsvg_runtime_library librsvg::librsvg
-        IMPORTED_LOCATION)
-    if(WIN32 AND "${_librsvg_runtime_library}" MATCHES "\\.dll\\.a$")
-        foreach(_runtime IN ITEMS
-                libstdc++-6.dll libgcc_s_seh-1.dll libgcc_s_dw2-1.dll
-                libwinpthread-1.dll)
-            if(EXISTS "${PKG_PREFIX}/bin/${_runtime}")
-                register_package_dlls("${PKG_PREFIX}/bin/${_runtime}")
-            endif()
-        endforeach()
-    endif()
-
     # fontconfig's Windows DllMain looks for etc/fonts next to the DLL (or next
-    # to a bin/lib parent). copy_package_dlls() places both DLLs and this tree
-    # in the executable directory, so system fonts are found without needing
-    # FONTCONFIG_PATH to point into an MSYS2 installation.
+    # to a bin/lib parent). The central package-bin task places bin/ and this
+    # tree in the executable directory, so system fonts are found without
+    # needing FONTCONFIG_PATH to point into an MSYS2 installation.
     if(WIN32)
         if(EXISTS "${PKG_PREFIX}/etc/fonts/fonts.conf")
             register_package_runtime_dir("${PKG_PREFIX}/etc/fonts" "etc/fonts")

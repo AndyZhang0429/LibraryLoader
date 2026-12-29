@@ -84,6 +84,4 @@ function(pkg_freetype_declare)
        NOT "${_patch}" STREQUAL "")
         set(PKG_RESOLVED_VERSION "${_major}.${_minor}.${_patch}" PARENT_SCOPE)
     endif()
-
-    register_package_dlls("${PKG_PREFIX}/bin/freetype*.dll")
 endfunction()

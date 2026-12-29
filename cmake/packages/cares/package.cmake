@@ -70,6 +70,4 @@ function(pkg_cares_declare)
     if(_cares_version)
         set(PKG_RESOLVED_VERSION "${_cares_version}" PARENT_SCOPE)
     endif()
-
-    register_package_dlls("${PKG_PREFIX}/bin/*cares*.dll")
 endfunction()

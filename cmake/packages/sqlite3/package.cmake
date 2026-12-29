@@ -46,6 +46,4 @@ function(pkg_sqlite3_declare)
     if(NOT "${_version}" STREQUAL "")
         set(PKG_RESOLVED_VERSION "${_version}" PARENT_SCOPE)
     endif()
-
-    register_package_dlls("${PKG_PREFIX}/bin/sqlite3*.dll")
 endfunction()

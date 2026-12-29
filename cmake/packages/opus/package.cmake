@@ -36,6 +36,4 @@ function(pkg_opus_declare)
     set_target_properties(opus::opus PROPERTIES
         IMPORTED_LOCATION "${_OPUS_LIBRARY}"
         INTERFACE_INCLUDE_DIRECTORIES "${_OPUS_INCLUDE_DIR}")
-
-    register_package_dlls("${PKG_PREFIX}/bin/opus*.dll")
 endfunction()

@@ -58,10 +58,7 @@ function(pkg_openal_declare)
         if(_openal_version)
             set(PKG_RESOLVED_VERSION "${_openal_version}" PARENT_SCOPE)
         endif()
-        register_package_dlls(
-            "${PKG_PREFIX}/bin/OpenAL32.dll"
-            "${PKG_PREFIX}/bin/OpenAL.dll"
-            "${PKG_PREFIX}/bin/*openal*.dll")
+
         message(STATUS "load_package(openal): CMake package OpenAL (${_openal_version})")
         return()
     endif()
@@ -103,7 +100,5 @@ function(pkg_openal_declare)
     # The manual import carries no library version: cached/downloaded installs
     # report PKG_VERSION and local installs without a CMake package need NONE
     # bounds (the CMake package path above reports OPENAL_VERSION_STRING).
-    register_package_dlls(
-        "${PKG_PREFIX}/bin/OpenAL32.dll"
-        "${PKG_PREFIX}/bin/*openal*.dll")
+
 endfunction()

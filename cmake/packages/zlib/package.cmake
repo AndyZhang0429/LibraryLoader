@@ -63,7 +63,7 @@ function(pkg_zlib_declare)
         endif()
 
         # MinGW names the DLL libzlib.dll (not zlib1.dll); register it as well.
-        register_package_dlls("${PKG_PREFIX}/bin/*zlib*.dll")
+
         return()
     endif()
 
@@ -81,8 +81,4 @@ function(pkg_zlib_declare)
         endif()
     endif()
 
-    if(WIN32 AND ZLIB_INCLUDE_DIR)
-        get_filename_component(_root "${ZLIB_INCLUDE_DIR}" DIRECTORY)
-        register_package_dlls("${_root}/bin/*zlib*.dll")
-    endif()
 endfunction()

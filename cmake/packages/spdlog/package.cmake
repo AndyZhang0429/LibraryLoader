@@ -70,6 +70,4 @@ function(pkg_spdlog_declare)
         set(PKG_RESOLVED_VERSION
             "${_spdlog_major}.${_spdlog_minor}.${_spdlog_patch}" PARENT_SCOPE)
     endif()
-
-    register_package_dlls("${PKG_PREFIX}/bin/*spdlog*.dll")
 endfunction()

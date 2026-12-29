@@ -1,5 +1,5 @@
-# Install layout: executable, package runtime DLLs and optional extra files are
-# installed into the same directory.
+# Install layout: executable, package runtime directories and optional extra
+# files are installed into the same directory.
 #   cmake --install build --prefix <dir>
 
 include_guard(GLOBAL)
@@ -10,11 +10,6 @@ function(install_layout target)
     endif()
 
     install(TARGETS "${target}" RUNTIME DESTINATION .)
-
-    get_property(_dlls GLOBAL PROPERTY PACKAGE_DLLS)
-    if(_dlls)
-        install(FILES ${_dlls} DESTINATION .)
-    endif()
 
     # Runtime configuration trees registered by packages (for example
     # fontconfig's etc/fonts), installed at the same relative location.

@@ -41,5 +41,5 @@ function(pkg_yaml_cpp_declare)
 
     # yaml-cpp has no version macro in its headers; the recipe version is used
     # for cached/downloaded installs (local installs need NONE bounds).
-    register_package_dlls("${PKG_PREFIX}/bin/yaml-cpp*.dll")
+
 endfunction()

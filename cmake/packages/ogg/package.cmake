@@ -60,6 +60,4 @@ function(pkg_ogg_declare)
     set_target_properties(ogg::ogg PROPERTIES
         IMPORTED_LOCATION "${_OGG_LIBRARY}"
         INTERFACE_INCLUDE_DIRECTORIES "${_OGG_INCLUDE_DIR}")
-
-    register_package_dlls("${PKG_PREFIX}/bin/ogg*.dll")
 endfunction()

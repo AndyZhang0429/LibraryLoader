@@ -46,6 +46,4 @@ function(pkg_dylib_declare)
         set_property(TARGET dylib::dylib APPEND PROPERTY
             INTERFACE_LINK_LIBRARIES "${CMAKE_DL_LIBS}")
     endif()
-
-    register_package_dlls("${PKG_PREFIX}/bin/dylib*.dll")
 endfunction()

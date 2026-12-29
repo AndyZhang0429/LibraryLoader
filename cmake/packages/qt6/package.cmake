@@ -12,7 +12,7 @@
 #   - Qt and the compiler must be ABI compatible (a MinGW Qt needs a compatible
 #     MinGW toolchain, an MSVC Qt needs that MSVC version).
 #   - Runtime plugins (platforms/, imageformats/, ...) are not covered by
-#     register_package_dlls(); deploy them with windeployqt from the kit's bin/.
+#     ; deploy them with windeployqt from the kit's bin/.
 
 set(PKG_AUTO_DOWNLOAD OFF)
 set(PKG_VERSION "")
@@ -59,9 +59,4 @@ function(pkg_qt6_declare)
     if(Qt6Core_VERSION)
         set(PKG_RESOLVED_VERSION "${Qt6Core_VERSION}" PARENT_SCOPE)
     endif()
-
-    register_package_dlls(
-        "${PKG_PREFIX}/bin/Qt6*.dll"
-        "${PKG_PREFIX}/bin/libEGL.dll"
-        "${PKG_PREFIX}/bin/libGLESv2.dll")
 endfunction()

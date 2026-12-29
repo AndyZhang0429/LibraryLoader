@@ -166,11 +166,4 @@ function(pkg_ffmpeg_declare)
         set(PKG_RESOLVED_VERSION "${CMAKE_MATCH_1}" PARENT_SCOPE)
     endif()
 
-    # Runtime DLLs are versioned (avcodec-63.dll, avformat-63.dll, ...);
-    # unversioned names are included for other packagers.
-    register_package_dlls(
-        "${PKG_PREFIX}/bin/avformat-*.dll" "${PKG_PREFIX}/bin/avformat.dll"
-        "${PKG_PREFIX}/bin/avcodec-*.dll"  "${PKG_PREFIX}/bin/avcodec.dll"
-        "${PKG_PREFIX}/bin/avutil-*.dll"   "${PKG_PREFIX}/bin/avutil.dll"
-        "${PKG_PREFIX}/bin/swscale-*.dll"  "${PKG_PREFIX}/bin/swscale.dll")
 endfunction()

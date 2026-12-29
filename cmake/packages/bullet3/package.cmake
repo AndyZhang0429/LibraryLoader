@@ -51,6 +51,4 @@ function(pkg_bullet3_declare)
     add_library(bullet3::bullet3 INTERFACE IMPORTED GLOBAL)
     set_target_properties(bullet3::bullet3 PROPERTIES
         INTERFACE_LINK_LIBRARIES "${_libraries}")
-
-    register_package_dlls("${PKG_PREFIX}/bin/Bullet*.dll")
 endfunction()

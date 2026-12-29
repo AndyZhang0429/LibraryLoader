@@ -61,6 +61,4 @@ function(pkg_fmt_declare)
         math(EXPR _patch "${_fmt_version_number} % 100")
         set(PKG_RESOLVED_VERSION "${_major}.${_minor}.${_patch}" PARENT_SCOPE)
     endif()
-
-    register_package_dlls("${PKG_PREFIX}/bin/*fmt*.dll")
 endfunction()

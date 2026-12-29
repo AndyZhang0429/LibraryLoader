@@ -57,6 +57,4 @@ function(pkg_reproc_declare)
             endif()
         endif()
     endif()
-
-    register_package_dlls("${PKG_PREFIX}/bin/reproc*.dll")
 endfunction()

@@ -71,10 +71,6 @@ function(pkg_prebuilt name)
         endif()
     endforeach()
 
-    # Runtime DLLs are collected in the package's bin/ and copied next to the exe
-    # by copy_package_dlls().
-    register_package_dlls("${PKG_PREFIX}/bin/*.dll")
-
     file(REMOVE_RECURSE "${PKG_WORK_DIR}/extract")
     file(TOUCH "${PKG_PREFIX}/.ready")
     message(STATUS "pkg_prebuilt(${name}): package ready at ${PKG_PREFIX}")

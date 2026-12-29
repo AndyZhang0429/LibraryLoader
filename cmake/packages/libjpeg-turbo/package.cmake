@@ -55,6 +55,4 @@ function(pkg_libjpeg_turbo_declare)
     if(NOT "${_version}" STREQUAL "")
         set(PKG_RESOLVED_VERSION "${_version}" PARENT_SCOPE)
     endif()
-
-    register_package_dlls("${PKG_PREFIX}/bin/libjpeg*.dll" "${PKG_PREFIX}/bin/jpeg*.dll")
 endfunction()

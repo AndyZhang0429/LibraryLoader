@@ -43,6 +43,4 @@ function(pkg_nativefiledialog_extended_declare)
         set_property(TARGET nfd::nfd APPEND PROPERTY
             INTERFACE_LINK_LIBRARIES "ole32;uuid;shell32;user32")
     endif()
-
-    register_package_dlls("${PKG_PREFIX}/bin/nfd*.dll")
 endfunction()

@@ -129,5 +129,5 @@ function(pkg_curl_declare)
     endif()
 
     message(STATUS "load_package(curl): ${_CURL_LIBRARY}")
-    register_package_dlls("${PKG_PREFIX}/bin/*curl*.dll")
+
 endfunction()

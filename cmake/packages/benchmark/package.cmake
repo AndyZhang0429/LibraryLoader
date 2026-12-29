@@ -37,6 +37,4 @@ function(pkg_benchmark_declare)
     set_target_properties(benchmark::benchmark PROPERTIES
         IMPORTED_LOCATION "${_BENCHMARK_LIBRARY}"
         INTERFACE_INCLUDE_DIRECTORIES "${_BENCHMARK_INCLUDE_DIR}")
-
-    register_package_dlls("${PKG_PREFIX}/bin/benchmark*.dll")
 endfunction()

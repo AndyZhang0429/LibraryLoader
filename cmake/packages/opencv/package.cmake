@@ -73,8 +73,4 @@ function(pkg_opencv_declare)
     if(OpenCV_VERSION)
         set(PKG_RESOLVED_VERSION "${OpenCV_VERSION}" PARENT_SCOPE)
     endif()
-
-    register_package_dlls(
-        "${PKG_PREFIX}/bin/opencv*.dll"
-        "${PKG_PREFIX}/x64/vc*/bin/opencv*.dll")
 endfunction()

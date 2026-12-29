@@ -6,7 +6,8 @@
 # Available commands:
 #   load_package(<name> <min|NONE> <max|NONE>) load/download/build one package
 #   link_packages(<target> openssl zlib ...)  link packages to a target by name
-#   copy_package_dlls(<target>)               copy package DLLs next to the target
+#   copy_package_binaries(<target>)           copy package bin/ and runtime trees next to the target
+#   copy_package_dlls(<target>)               deprecated alias of copy_package_binaries
 #   apply_warnings(<target>)                  common compiler warnings
 #   install_layout(<target> [files...])       install layout
 #   ask_package_path(<name> <ok> <path>)      ask for a package path (1/0; 0 = canceled)

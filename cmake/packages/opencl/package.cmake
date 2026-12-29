@@ -46,5 +46,5 @@ function(pkg_opencl_declare)
 
     # The OpenCL headers have no loader version macro; cached installs would use
     # PKG_VERSION, this package is local only so ranges need NONE.
-    register_package_dlls("${PKG_PREFIX}/bin/OpenCL.dll")
+
 endfunction()

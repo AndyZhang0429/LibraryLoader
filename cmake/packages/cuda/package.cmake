@@ -68,7 +68,4 @@ function(pkg_cuda_declare)
         math(EXPR _minor "(${_cuda_version_number} % 1000) / 10")
         set(PKG_RESOLVED_VERSION "${_major}.${_minor}" PARENT_SCOPE)
     endif()
-
-    register_package_dlls(
-        "${PKG_PREFIX}/bin/*.dll")
 endfunction()

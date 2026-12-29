@@ -55,8 +55,5 @@ function(pkg_nghttp2_declare)
     if(_nghttp2_version)
         set(PKG_RESOLVED_VERSION "${_nghttp2_version}" PARENT_SCOPE)
     endif()
-
-    register_package_dlls("${PKG_PREFIX}/bin/*nghttp2*.dll")
-
     message(STATUS "load_package(nghttp2): ${_NGHTTP2_LIBRARY}")
 endfunction()

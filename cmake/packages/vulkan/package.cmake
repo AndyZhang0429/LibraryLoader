@@ -98,10 +98,6 @@ function(pkg_vulkan_declare)
         if(_vk_version)
             set(PKG_RESOLVED_VERSION "${_vk_version}" PARENT_SCOPE)
         endif()
-
-        register_package_dlls(
-            "${PKG_PREFIX}/bin/vulkan-1.dll"
-            "${PKG_PREFIX}/bin/libvulkan-1.dll")
         message(STATUS "load_package(vulkan): CMake package VulkanLoader (${_vk_version})")
         return()
     endif()
@@ -150,7 +146,7 @@ function(pkg_vulkan_declare)
         endif()
 
         # The SDK ships the loader DLL; System32 usually has one as well.
-        register_package_dlls("${PKG_PREFIX}/Bin/vulkan-1.dll")
+
         message(STATUS "load_package(vulkan): ${_lib}")
         return()
     endif()

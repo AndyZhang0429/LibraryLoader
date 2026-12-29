@@ -111,9 +111,5 @@ function(pkg_gmp_declare)
        NOT "${_patch}" STREQUAL "")
         set(PKG_RESOLVED_VERSION "${_major}.${_minor}.${_patch}" PARENT_SCOPE)
     endif()
-
-    register_package_dlls(
-        "${PKG_PREFIX}/bin/libgmp*.dll"
-        "${PKG_PREFIX}/bin/gmp*.dll")
     message(STATUS "load_package(gmp): ${_GMP_LIBRARY}")
 endfunction()

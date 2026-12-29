@@ -246,21 +246,5 @@ function(pkg_icu_declare)
         set(PKG_RESOLVED_VERSION "${_icu_version}" PARENT_SCOPE)
     endif()
 
-    # MSYS2 ships the shared libraries as libicuuc<major>.dll.
-    register_package_dlls(
-        "${PKG_PREFIX}/bin/libicu*.dll"
-        "${PKG_PREFIX}/bin/icu*.dll")
-
-    # A shared ICU is C++ and imports the MinGW runtime, which lives next to it in
-    # an MSYS2 install; deploy it as well so the executable runs without MSYS2 on
-    # PATH. A static ICU (our own build) matches no name here.
-    if(WIN32 AND _ICU_UC_LIBRARY MATCHES "\\.dll\\.a$")
-        foreach(_icu_runtime libstdc++-6.dll libgcc_s_seh-1.dll libwinpthread-1.dll)
-            if(EXISTS "${PKG_PREFIX}/bin/${_icu_runtime}")
-                register_package_dlls("${PKG_PREFIX}/bin/${_icu_runtime}")
-            endif()
-        endforeach()
-    endif()
-
     message(STATUS "load_package(icu): ${_ICU_UC_LIBRARY}")
 endfunction()

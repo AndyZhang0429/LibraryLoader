@@ -74,8 +74,6 @@ function(pkg_openssl_declare)
 
     if(WIN32 AND OPENSSL_INCLUDE_DIR)
         get_filename_component(_root "${OPENSSL_INCLUDE_DIR}" DIRECTORY)
-        register_package_dlls(
-            "${_root}/bin/libssl-*.dll"
-            "${_root}/bin/libcrypto-*.dll")
+
     endif()
 endfunction()

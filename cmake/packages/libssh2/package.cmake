@@ -76,6 +76,4 @@ function(pkg_libssh2_declare)
     if(_libssh2_version)
         set(PKG_RESOLVED_VERSION "${_libssh2_version}" PARENT_SCOPE)
     endif()
-
-    register_package_dlls("${PKG_PREFIX}/bin/*ssh2*.dll")
 endfunction()
