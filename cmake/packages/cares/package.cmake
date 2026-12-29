@@ -15,7 +15,7 @@ set(PKG_CMAKE_ARGS
     -DCARES_BUILD_TOOLS=OFF
     -DCARES_INSTALL=ON
     -DBUILD_SHARED_LIBS=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/c-ares/c-ares/archive/refs/tags/v1.34.9.tar.gz")
 
 # Version of an install root; used before the package is declared so that an

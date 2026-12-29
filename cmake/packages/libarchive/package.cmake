@@ -14,7 +14,7 @@ set(PKG_CMAKE_ARGS
     -DENABLE_OPENSSL=OFF
     -DENABLE_LIBXML2=OFF
     -DENABLE_EXPAT=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/libarchive/libarchive/releases/download/v3.7.7/libarchive-3.7.7.tar.gz")
 
 function(pkg_libarchive_version root out)

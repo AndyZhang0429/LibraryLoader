@@ -12,7 +12,7 @@ set(PKG_CMAKE_ARGS
     -DGLFW_BUILD_TESTS=OFF
     -DGLFW_BUILD_DOCS=OFF
     -DBUILD_SHARED_LIBS=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/glfw/glfw/archive/refs/tags/3.4.tar.gz")
 
 function(pkg_glfw_version root out)

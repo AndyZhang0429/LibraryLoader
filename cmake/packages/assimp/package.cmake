@@ -16,7 +16,7 @@ set(PKG_CMAKE_ARGS
     -DASSIMP_BUILD_ZLIB=ON
     -DASSIMP_WARNINGS_AS_ERRORS=OFF
     -DASSIMP_INSTALL=ON)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/assimp/assimp/archive/refs/tags/v5.4.3.tar.gz")
 
 function(pkg_assimp_version root out)

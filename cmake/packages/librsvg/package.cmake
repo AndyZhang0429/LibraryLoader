@@ -12,14 +12,30 @@
 # Windows fontconfig's configuration tree is deployed to etc/fonts next to the
 # executable (where fontconfig looks when its DLL is copied next to the exe).
 
-set(PKG_DOWNLOAD_TIMEOUT 900)
-set(PKG_VERSION "2.63.5")
+set(PKG_DOWNLOAD_TIMEOUT 1800)
+set(PKG_VERSION "2.59.2")
 set(PKG_TARGETS "librsvg::librsvg")
 set(PKG_LOCATE_HEADER
     "include/librsvg-2.0/librsvg/rsvg.h;include/librsvg/rsvg.h")
 set(PKG_LOCATE_GLOBS
     "lib*/librsvg-2.*" "lib*/librsvg-2.dll.a" "lib*/librsvg-2.lib"
     "lib*/librsvg-2-2.*" "lib*/rsvg-2.*")
+
+# The Windows prebuilt is the GTK3 development bundle from gvsbuild. It carries
+# librsvg plus the whole SVG dependency stack (headers, import libraries and
+# DLLs). Selecting another gvsbuild release changes the librsvg version; the
+# declared version is always read from the installed headers.
+if(NOT DEFINED LIBRSVG_GVSBUILD_VERSION)
+    set(LIBRSVG_GVSBUILD_VERSION "2025.2.0" CACHE STRING
+        "gvsbuild GTK3 release used for the Windows librsvg prebuilt")
+endif()
+if(WIN32)
+    set(PKG_PREBUILT_URLS
+        "https://github.com/wingtk/gvsbuild/releases/download/${LIBRSVG_GVSBUILD_VERSION}/GTK3_Gvsbuild_${LIBRSVG_GVSBUILD_VERSION}_x64.zip")
+    # pkg_librsvg_normalize() prunes the bundle to the SVG stack and ensures
+    # etc/fonts exists; copy that canonical tree.
+    set(PKG_COPY "include;lib;bin;etc")
+endif()
 
 function(pkg_librsvg_version root out)
     set(${out} "" PARENT_SCOPE)
@@ -98,6 +114,114 @@ function(_librsvg_import target)
     set_target_properties("${target}" PROPERTIES
         IMPORTED_LOCATION "${${_var}}")
     message(STATUS "pkg_librsvg_declare: ${target} -> ${${_var}}")
+endfunction()
+
+# Normalize a downloaded package tree before it is installed into PKG_PREFIX.
+# The supported prebuilt is a gvsbuild GTK3 bundle, which contains the complete
+# SVG stack plus a lot of unrelated GTK/GStreamer files (and large PDB files).
+# This hook keeps the headers, import libraries and runtime DLLs of the SVG
+# stack and drops the rest. MSYS2-style package trees (mingw64/include, ...)
+# are flattened first, so a package archive can be used as well.
+function(pkg_librsvg_normalize root)
+    if(NOT IS_DIRECTORY "${root}")
+        return()
+    endif()
+
+    # MSYS2 package archives keep everything under the environment directory.
+    foreach(_env IN ITEMS mingw64 ucrt64 clang64 clangarm64 mingw32)
+        if(IS_DIRECTORY "${root}/${_env}")
+            foreach(_dir IN ITEMS include lib bin etc)
+                if(IS_DIRECTORY "${root}/${_env}/${_dir}")
+                    file(COPY "${root}/${_env}/${_dir}/"
+                        DESTINATION "${root}/${_dir}")
+                endif()
+            endforeach()
+            file(REMOVE_RECURSE "${root}/${_env}")
+        endif()
+    endforeach()
+
+    # Headers needed by the SVG stack. Everything else (GTK, GStreamer, C++
+    # wrappers, ...) is not part of the package surface.
+    set(_keep_includes
+        librsvg-2.0 glib-2.0 cairo gdk-pixbuf-2.0 pango-1.0
+        fontconfig harfbuzz freetype2 libxml2)
+    if(IS_DIRECTORY "${root}/include")
+        file(GLOB _entries "${root}/include/*")
+        foreach(_entry IN LISTS _entries)
+            get_filename_component(_name "${_entry}" NAME)
+            if(NOT _name IN_LIST _keep_includes)
+                file(REMOVE_RECURSE "${_entry}")
+            endif()
+        endforeach()
+    endif()
+
+    # Import libraries and the generated GLib configuration headers.
+    set(_keep_library_names
+        "rsvg-2"
+        "glib-2\\.0" "gobject-2\\.0" "gio-2\\.0" "gmodule-2\\.0" "gthread-2\\.0"
+        "cairo" "cairo-gobject"
+        "gdk_pixbuf-2\\.0" "gdk-pixbuf-2\\.0"
+        "pango-1\\.0" "pangocairo-1\\.0"
+        "fontconfig" "harfbuzz" "freetype"
+        "xml2" "libxml2")
+    string(REPLACE ";" "|" _keep_library_names "${_keep_library_names}")
+    if(IS_DIRECTORY "${root}/lib")
+        file(GLOB _entries "${root}/lib/*")
+        foreach(_entry IN LISTS _entries)
+            get_filename_component(_name "${_entry}" NAME)
+            if(IS_DIRECTORY "${_entry}")
+                if(NOT _name STREQUAL "glib-2.0")
+                    file(REMOVE_RECURSE "${_entry}")
+                endif()
+            elseif(NOT _name MATCHES "^(${_keep_library_names})\\.(lib|dll\\.a|a)$")
+                file(REMOVE "${_entry}")
+            endif()
+        endforeach()
+    endif()
+
+    # Runtime DLLs. Keep both the MSYS2 names (lib*.dll) and the names used by
+    # gvsbuild (glib-2.0-0.dll, rsvg-2-2.dll, ...), and drop PDBs and tools.
+    set(_keep_dll_stems
+        "rsvg|librsvg|glib|gobject|gio|gmodule|gthread|cairo|gdk_pixbuf|gdk-pixbuf"
+        "pango|fontconfig|harfbuzz|freetype|xml2|libxml2|pixman|png|zlib|ffi"
+        "expat|intl|iconv|fribidi|jpeg|turbojpeg|tiff|gettext|asprintf"
+        "graphite2|bz2|brotli|thai|datrie|zstd|lzma|pcre2|winpthread|gcc_s"
+        "stdc\\+\\+|vcruntime")
+    string(REPLACE ";" "|" _keep_dll_stems "${_keep_dll_stems}")
+    if(IS_DIRECTORY "${root}/bin")
+        file(GLOB _entries "${root}/bin/*")
+        foreach(_entry IN LISTS _entries)
+            get_filename_component(_name "${_entry}" NAME)
+            if(IS_DIRECTORY "${_entry}"
+               OR NOT _name MATCHES "\\.dll$"
+               OR NOT _name MATCHES "^(lib)?(${_keep_dll_stems})")
+                file(REMOVE_RECURSE "${_entry}")
+            endif()
+        endforeach()
+    endif()
+
+    # Fontconfig's configuration is part of the runtime surface. Keep only
+    # etc/fonts and make sure the directory exists for PKG_COPY.
+    if(IS_DIRECTORY "${root}/etc")
+        file(GLOB _entries "${root}/etc/*")
+        foreach(_entry IN LISTS _entries)
+            get_filename_component(_name "${_entry}" NAME)
+            if(NOT _name STREQUAL "fonts")
+                file(REMOVE_RECURSE "${_entry}")
+            endif()
+        endforeach()
+    endif()
+    file(MAKE_DIRECTORY "${root}/etc/fonts")
+
+    # These trees are not installed by PKG_COPY; removing them keeps the work
+    # directory small after normalization.
+    foreach(_dir IN ITEMS share python wheels)
+        if(IS_DIRECTORY "${root}/${_dir}")
+            file(REMOVE_RECURSE "${root}/${_dir}")
+        endif()
+    endforeach()
+
+    message(STATUS "pkg_librsvg_normalize: pruned package tree at ${root}")
 endfunction()
 
 function(pkg_librsvg_declare)
@@ -280,34 +404,39 @@ function(pkg_librsvg_declare)
     # Deploy every DLL of the stack, plus their common indirect runtime
     # dependencies found in the same prefix.
     register_package_dlls(
-        "${PKG_PREFIX}/bin/librsvg-2*.dll"
-        "${PKG_PREFIX}/bin/rsvg-2*.dll"
-        "${PKG_PREFIX}/bin/libglib-2.0-*.dll" "${PKG_PREFIX}/bin/glib-2.0.dll"
-        "${PKG_PREFIX}/bin/libgobject-2.0-*.dll" "${PKG_PREFIX}/bin/gobject-2.0.dll"
-        "${PKG_PREFIX}/bin/libgio-2.0-*.dll" "${PKG_PREFIX}/bin/gio-2.0.dll"
-        "${PKG_PREFIX}/bin/libgmodule-2.0-*.dll" "${PKG_PREFIX}/bin/gmodule-2.0.dll"
-        "${PKG_PREFIX}/bin/libgthread-2.0-*.dll"
-        "${PKG_PREFIX}/bin/libcairo-2.dll" "${PKG_PREFIX}/bin/libcairo-gobject-2.dll"
-        "${PKG_PREFIX}/bin/libgdk_pixbuf-2.0-*.dll"
-        "${PKG_PREFIX}/bin/libpango-1.0-*.dll" "${PKG_PREFIX}/bin/libpangocairo-1.0-*.dll"
-        "${PKG_PREFIX}/bin/libpangoft2-1.0-*.dll" "${PKG_PREFIX}/bin/libpangowin32-1.0-*.dll"
-        "${PKG_PREFIX}/bin/libfontconfig-*.dll"
-        "${PKG_PREFIX}/bin/libharfbuzz-*.dll"
-        "${PKG_PREFIX}/bin/libfreetype-*.dll"
-        "${PKG_PREFIX}/bin/libxml2-*.dll"
-        "${PKG_PREFIX}/bin/libpixman-1-*.dll"
-        "${PKG_PREFIX}/bin/libpng16-*.dll"
-        "${PKG_PREFIX}/bin/libzstd-*.dll" "${PKG_PREFIX}/bin/zlib1.dll"
-        "${PKG_PREFIX}/bin/libbz2-*.dll"
-        "${PKG_PREFIX}/bin/libbrotlidec-*.dll" "${PKG_PREFIX}/bin/libbrotlicommon-*.dll"
-        "${PKG_PREFIX}/bin/libgraphite2-*.dll"
-        "${PKG_PREFIX}/bin/libexpat-*.dll"
-        "${PKG_PREFIX}/bin/libintl-*.dll" "${PKG_PREFIX}/bin/libiconv-*.dll"
-        "${PKG_PREFIX}/bin/libffi-*.dll"
-        "${PKG_PREFIX}/bin/libpcre2-8-*.dll"
-        "${PKG_PREFIX}/bin/libthai-*.dll" "${PKG_PREFIX}/bin/libdatrie-*.dll"
-        "${PKG_PREFIX}/bin/libfribidi-*.dll"
-        "${PKG_PREFIX}/bin/liblzma-*.dll")
+        "${PKG_PREFIX}/bin/*rsvg-2*.dll"
+        "${PKG_PREFIX}/bin/*glib-2.0-*.dll"
+        "${PKG_PREFIX}/bin/*gobject-2.0-*.dll"
+        "${PKG_PREFIX}/bin/*gio-2.0-*.dll"
+        "${PKG_PREFIX}/bin/*gmodule-2.0-*.dll"
+        "${PKG_PREFIX}/bin/*gthread-2.0-*.dll"
+        "${PKG_PREFIX}/bin/*cairo-2.dll" "${PKG_PREFIX}/bin/*cairo-gobject-2.dll"
+        "${PKG_PREFIX}/bin/*gdk_pixbuf-2.0-*.dll"
+        "${PKG_PREFIX}/bin/*gdk-pixbuf-2.0-*.dll"
+        "${PKG_PREFIX}/bin/*pango-1.0-*.dll"
+        "${PKG_PREFIX}/bin/*pangocairo-1.0-*.dll"
+        "${PKG_PREFIX}/bin/*pangoft2-1.0-*.dll"
+        "${PKG_PREFIX}/bin/*pangowin32-1.0-*.dll"
+        "${PKG_PREFIX}/bin/*fontconfig*.dll"
+        "${PKG_PREFIX}/bin/*harfbuzz*.dll"
+        "${PKG_PREFIX}/bin/*freetype*.dll"
+        "${PKG_PREFIX}/bin/*xml2*.dll"
+        "${PKG_PREFIX}/bin/*pixman-1-*.dll"
+        "${PKG_PREFIX}/bin/*png*.dll"
+        "${PKG_PREFIX}/bin/*zstd*.dll" "${PKG_PREFIX}/bin/zlib1.dll"
+        "${PKG_PREFIX}/bin/*bz2*.dll"
+        "${PKG_PREFIX}/bin/*brotli*.dll"
+        "${PKG_PREFIX}/bin/*graphite2*.dll"
+        "${PKG_PREFIX}/bin/*expat*.dll"
+        "${PKG_PREFIX}/bin/*intl*.dll" "${PKG_PREFIX}/bin/*iconv*.dll"
+        "${PKG_PREFIX}/bin/*ffi-*.dll"
+        "${PKG_PREFIX}/bin/*pcre2-8-*.dll"
+        "${PKG_PREFIX}/bin/*thai*.dll" "${PKG_PREFIX}/bin/*datrie*.dll"
+        "${PKG_PREFIX}/bin/*fribidi*.dll"
+        "${PKG_PREFIX}/bin/*lzma*.dll"
+        "${PKG_PREFIX}/bin/*jpeg*.dll" "${PKG_PREFIX}/bin/*tiff*.dll"
+        "${PKG_PREFIX}/bin/*gettext*.dll" "${PKG_PREFIX}/bin/*asprintf*.dll"
+        "${PKG_PREFIX}/bin/vcruntime*.dll")
 
     # Shared MSYS2/vcpkg builds also import the MinGW C++ runtime.
     get_target_property(_librsvg_runtime_library librsvg::librsvg

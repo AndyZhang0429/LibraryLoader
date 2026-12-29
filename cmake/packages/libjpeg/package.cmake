@@ -7,7 +7,7 @@ set(PKG_BUILD_SYSTEM make)
 set(PKG_VERSION "9f")
 set(PKG_LOCATE_HEADER "include/jpeglib.h")
 set(PKG_LOCATE_GLOBS "lib*/libjpeg.*" "lib*/jpeg.lib")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://www.ijg.org/files/jpegsrc.v9f.tar.gz")
 
 _loader_find_bash(_JPEG_BASH _JPEG_BASH_KIND)

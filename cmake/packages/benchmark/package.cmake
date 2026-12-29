@@ -11,7 +11,7 @@ set(PKG_CMAKE_ARGS
     -DBUILD_SHARED_LIBS=OFF
     -DBENCHMARK_ENABLE_TESTING=OFF
     -DBENCHMARK_ENABLE_GTEST_TESTS=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/google/benchmark/archive/refs/tags/v1.9.1.tar.gz")
 
 function(pkg_benchmark_declare)

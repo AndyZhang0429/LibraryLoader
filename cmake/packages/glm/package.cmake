@@ -8,7 +8,7 @@ set(PKG_LOCATE_HEADER "include/glm/glm.hpp")
 set(PKG_CMAKE_ARGS
     -DGLM_BUILD_TESTS=OFF
     -DGLM_BUILD_INSTALL=ON)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/g-truc/glm/archive/refs/tags/1.0.1.tar.gz")
 
 function(pkg_glm_version root out)

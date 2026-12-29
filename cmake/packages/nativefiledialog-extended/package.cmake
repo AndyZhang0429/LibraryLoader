@@ -12,7 +12,7 @@ set(PKG_CMAKE_ARGS
     -DBUILD_SHARED_LIBS=OFF
     -DNFD_BUILD_TESTS=OFF
     -DNFD_PORTAL=ON)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/btzy/nativefiledialog-extended/archive/refs/tags/v1.3.0.tar.gz")
 
 function(pkg_nativefiledialog_extended_declare)

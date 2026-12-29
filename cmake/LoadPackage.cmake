@@ -157,6 +157,57 @@ function(mirror_urls out)
     set(${out} ${_mirrored} ${ARGN} PARENT_SCOPE)
 endfunction()
 
+# Resolve the download/install method of a package. Prebuilt archives win over
+# source builds when both are available; an explicit PKG_METHOD always wins.
+function(_loader_package_method out)
+    if(PKG_METHOD)
+        set(${out} "${PKG_METHOD}" PARENT_SCOPE)
+        return()
+    endif()
+    if(PKG_PREBUILT_URLS)
+        set(${out} "prebuilt" PARENT_SCOPE)
+        return()
+    endif()
+    if(PKG_BUILD_SYSTEM)
+        set(${out} "source_build" PARENT_SCOPE)
+        return()
+    endif()
+    if(PKG_SOURCE_URLS)
+        # A source archive without a build system cannot be installed: such
+        # packages must set PKG_METHOD headers explicitly.
+        set(${out} "" PARENT_SCOPE)
+        return()
+    endif()
+    if(PKG_URLS)
+        # Backward compatibility for recipes that still use the old single URL
+        # list: without a build system it was the prebuilt list.
+        set(${out} "prebuilt" PARENT_SCOPE)
+        return()
+    endif()
+    set(${out} "" PARENT_SCOPE)
+endfunction()
+
+# URLs belonging to the selected method. PKG_SOURCE_URLS holds source archives
+# (also used by the headers method), PKG_PREBUILT_URLS holds prebuilt archives.
+# The legacy PKG_URLS is still accepted as a fallback.
+function(_loader_method_urls method out)
+    set(_urls "")
+    if(method STREQUAL "prebuilt")
+        if(PKG_PREBUILT_URLS)
+            set(_urls "${PKG_PREBUILT_URLS}")
+        else()
+            set(_urls "${PKG_URLS}")
+        endif()
+    elseif(NOT method STREQUAL "find")
+        if(PKG_SOURCE_URLS)
+            set(_urls "${PKG_SOURCE_URLS}")
+        else()
+            set(_urls "${PKG_URLS}")
+        endif()
+    endif()
+    set(${out} "${_urls}" PARENT_SCOPE)
+endfunction()
+
 # Some distributions (MSYS2) put C runtime headers (pthread.h, wchar.h) in the
 # same include root as the package. When compiling with MinGW and linking
 # against MinGW's own C runtime, those directories must come after the
@@ -252,10 +303,10 @@ function(register_package_runtime_dir source_dir destination)
     endif()
 endfunction()
 
-# Download the first usable archive from PKG_URLS into out_archive.
+# Download the first usable archive from PKG_DOWNLOAD_URLS into out_archive.
 function(_loader_download out_archive)
-    if(NOT PKG_URLS)
-        message(FATAL_ERROR "load_package(${PKG_NAME}): PKG_URLS is not set")
+    if(NOT PKG_DOWNLOAD_URLS)
+        message(FATAL_ERROR "load_package(${PKG_NAME}): PKG_DOWNLOAD_URLS is not set")
     endif()
 
     set(_timeout 300)
@@ -304,15 +355,15 @@ function(_loader_download out_archive)
         file(SIZE "${_archive}" _archive_bytes)
         _loader_human_size("${_archive_bytes}" _archive_size)
         message(STATUS "load_package(${PKG_NAME}): reusing downloaded archive (${_archive_size})")
-        if(PKG_URLS)
-            list(GET PKG_URLS 0 _reuse_url)
+        if(PKG_DOWNLOAD_URLS)
+            list(GET PKG_DOWNLOAD_URLS 0 _reuse_url)
             get_filename_component(_reuse_name "${_reuse_url}" NAME)
             set_property(GLOBAL PROPERTY "LOADER_ARCHIVE_NAME_${PKG_NAME}" "${_reuse_name}")
         endif()
         set(${out_archive} "${_archive}" PARENT_SCOPE)
         return()
     endif()
-    mirror_urls(_urls ${PKG_URLS})
+    mirror_urls(_urls ${PKG_DOWNLOAD_URLS})
 
     set(_failed "")
     foreach(_url IN LISTS _urls)
@@ -527,6 +578,8 @@ function(download_package name)
 
     set(PKG_METHOD "")
     set(PKG_URLS "")
+    set(PKG_SOURCE_URLS "")
+    set(PKG_PREBUILT_URLS "")
     set(PKG_COPY "")
     set(PKG_TARGETS "")
     set(PKG_FIND_VARS "")
@@ -564,17 +617,20 @@ function(download_package name)
 
     string(TIMESTAMP _download_start "%s")
 
-    if(PKG_METHOD)
-        set(_method "${PKG_METHOD}")
-    elseif(PKG_BUILD_SYSTEM)
-        set(_method "source_build")
-    elseif(PKG_URLS)
-        set(_method "prebuilt")
-    else()
+    _loader_package_method(_method)
+    _loader_method_urls("${_method}" _urls)
+    if(NOT _method)
         message(FATAL_ERROR
-            "download_package(${name}): no download source available\n"
-            "  provide PKG_URLS / PKG_BUILD_SYSTEM for this package, or use a local path.")
+            "download_package(${name}): no install method available\n"
+            "  provide PKG_PREBUILT_URLS, PKG_SOURCE_URLS with PKG_BUILD_SYSTEM,\n"
+            "  or an explicit PKG_METHOD (prebuilt / source_build / headers).")
     endif()
+    if(NOT _method STREQUAL "find" AND NOT _urls)
+        message(FATAL_ERROR
+            "download_package(${name}): method '${_method}' has no download URLs\n"
+            "  set PKG_PREBUILT_URLS or PKG_SOURCE_URLS for this package.")
+    endif()
+    set(PKG_DOWNLOAD_URLS "${_urls}")
 
     message(STATUS "download_package(${name}): method '${_method}'")
     message(STATUS "download_package(${name}): install prefix ${PKG_PREFIX}")
@@ -634,12 +690,15 @@ function(_loader_package_state name out)
     set(${out} "missing" PARENT_SCOPE)
 endfunction()
 
-# Whether a package can be downloaded automatically: defaults to PKG_URLS and
-# can be overridden by the recipe with PKG_AUTO_DOWNLOAD.
+# Whether a package can be downloaded automatically: defaults to having URLs
+# for the selected method (prebuilt or source) and can be overridden by the
+# recipe with PKG_AUTO_DOWNLOAD.
 function(_loader_can_download out)
     set(_can FALSE)
     if(PKG_AUTO_DOWNLOAD STREQUAL "")
-        if(PKG_URLS)
+        _loader_package_method(_method)
+        _loader_method_urls("${_method}" _urls)
+        if(_urls)
             set(_can TRUE)
         endif()
     elseif(PKG_AUTO_DOWNLOAD)
@@ -718,6 +777,19 @@ function(_loader_prepare_source name root)
     endif()
 endfunction()
 
+# Optional recipe hook called after a package was downloaded and installed:
+#   prebuilt / headers: pkg_<ident>_normalize(<extracted archive root>)
+#   source_build:       pkg_<ident>_normalize(<install prefix>)
+# It brings the package-specific layout to the canonical include/, lib/ and bin/
+# layout that pkg_<ident>_declare() imports, and may prune files that are not
+# part of the package's runtime/development surface.
+function(_loader_normalize_package name prefix)
+    string(MAKE_C_IDENTIFIER "${name}" _ident)
+    if(COMMAND "pkg_${_ident}_normalize")
+        cmake_language(CALL "pkg_${_ident}_normalize" "${prefix}")
+    endif()
+endfunction()
+
 # Validate a resolved version against the requested [min, max] range.
 # Bounds may be "NONE"; the check is skipped when both are NONE.
 function(_loader_validate_version name version min_version max_version)
@@ -791,6 +863,8 @@ function(_loader_load_one name min_version max_version)
     set(PKG_WORK_DIR "${PACKAGE_CACHE_DIR}/_work/${name}-${TOOLCHAIN_ID}")
     set(PKG_METHOD "")
     set(PKG_URLS "")
+    set(PKG_SOURCE_URLS "")
+    set(PKG_PREBUILT_URLS "")
     set(PKG_COPY "")
     set(PKG_TARGETS "")
     set(PKG_FIND_VARS "")

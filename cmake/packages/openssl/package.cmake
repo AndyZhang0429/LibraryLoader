@@ -22,7 +22,7 @@ set(PKG_SEARCH_ROOTS
 set(PKG_LOCATE_HEADER "include/openssl/ssl.h")
 set(PKG_LOCATE_GLOBS "lib*/libssl.*" "lib*/ssl.lib")
 
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_SOURCE_VERSION}/openssl-${OPENSSL_SOURCE_VERSION}.tar.gz"
     "https://www.openssl.org/source/openssl-${OPENSSL_SOURCE_VERSION}.tar.gz")
 

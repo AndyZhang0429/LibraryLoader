@@ -19,7 +19,7 @@ if(_png_zlib)
     list(APPEND PKG_CMAKE_ARGS "-DZLIB_ROOT=${_png_zlib}")
 endif()
 
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/pnggroup/libpng/archive/refs/tags/v1.6.44.tar.gz")
 
 function(pkg_libpng_version root out)

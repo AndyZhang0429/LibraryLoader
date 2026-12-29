@@ -17,7 +17,7 @@ set(PKG_CMAKE_ARGS
     -DWEBP_BUILD_WEBPINFO=OFF
     -DWEBP_BUILD_WEBPMUX=OFF
     -DWEBP_BUILD_EXTRAS=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/webmproject/libwebp/archive/refs/tags/v1.5.0.tar.gz")
 
 function(pkg_libwebp_declare)

@@ -7,7 +7,7 @@ set(PKG_BUILD_SYSTEM make)
 set(PKG_VERSION "4.2.1")
 set(PKG_LOCATE_HEADER "include/mpfr.h")
 set(PKG_LOCATE_GLOBS "lib*/libmpfr.*" "lib*/mpfr.lib")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://ftp.gnu.org/gnu/mpfr/mpfr-4.2.1.tar.xz"
     "https://www.mpfr.org/mpfr-current/mpfr-4.2.1.tar.xz")
 

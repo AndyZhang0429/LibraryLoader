@@ -11,7 +11,7 @@ set(PKG_CMAKE_ARGS
     -DBUILD_SHARED_LIBS=OFF
     -DBUILD_TESTING=OFF
     -DIMATH_BUILD_TESTS=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/AcademySoftwareFoundation/Imath/archive/refs/tags/v3.1.9.tar.gz")
 
 function(pkg_imath_version root out)

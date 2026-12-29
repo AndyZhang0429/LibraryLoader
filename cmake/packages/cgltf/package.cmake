@@ -8,7 +8,7 @@ set(PKG_TARGETS cgltf::cgltf)
 set(PKG_VERSION "1.14")
 set(PKG_LOCATE_HEADER "include/cgltf.h")
 set(PKG_HEADERS "cgltf.h")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/jkuhlmann/cgltf/archive/refs/tags/v1.14.tar.gz")
 
 function(pkg_cgltf_declare)

@@ -24,11 +24,11 @@ set(PKG_LOCATE_GLOBS "lib*/libimgui.*" "lib*/imgui.lib")
 if(IMGUI_DOCKING)
     # The docking branch is a moving target; its version comes from imgui.h.
     set(PKG_VERSION "")
-    set(PKG_URLS
+    set(PKG_SOURCE_URLS
         "https://github.com/ocornut/imgui/archive/refs/heads/docking.tar.gz")
 else()
     set(PKG_VERSION "${IMGUI_SOURCE_VERSION}")
-    set(PKG_URLS
+    set(PKG_SOURCE_URLS
         "https://github.com/ocornut/imgui/archive/refs/tags/v${IMGUI_SOURCE_VERSION}.tar.gz")
 endif()
 

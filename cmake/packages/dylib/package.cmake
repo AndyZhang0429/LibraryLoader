@@ -13,7 +13,7 @@ set(PKG_LOCATE_GLOBS "lib*/libdylib.*" "lib*/dylib.lib")
 set(PKG_CMAKE_ARGS
     -DDYLIB_BUILD_TESTS=OFF
     -DDYLIB_WARNING_AS_ERRORS=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/martin-olivier/dylib/archive/refs/tags/v3.0.1.tar.gz")
 
 function(pkg_dylib_declare)

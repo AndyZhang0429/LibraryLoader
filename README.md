@@ -71,7 +71,7 @@ For each `load_package(<name> <min> <max>)` call, the loader runs:
 4. **Auto-discovery**: scan vcpkg, MSYS2, `CMAKE_PREFIX_PATH`, `CONDA_PREFIX` and recipe-specific directories; a discovered install outside the requested range is rejected and the picker asks for another directory. On Windows the MSYS2 environments (`mingw64`, `ucrt64`, `clang64`, `clangarm64`, `mingw32` under `C:/msys64`, `D:/msys64`, `E:/msys64` or `$MSYS2_ROOT`) are probed with the environment that owns the active compiler first (`$MSYSTEM` as fallback). A candidate root is accepted when it ships a CMake package config for the package under `lib/` or `share/` (`lib/cmake/<Name>/<Name>Config.cmake`, `<name>-config.cmake`, ...) — the files MSYS2 and CMake installs provide — or, for packages without one, when the recipe's `PKG_LOCATE_HEADER` / `PKG_LOCATE_GLOBS` match. Where layouts differ, recipes import the package's own CMake targets: `vulkan` uses the MSYS2 `VulkanHeaders` / `VulkanLoader` CMake packages (`Vulkan::Headers`, `Vulkan::Loader`) or the official SDK, and `freetype` accepts both `include/freetype` and `include/freetype2`.
 5. **Directory picker**: still not found -> show a folder picker
 6. **Picker canceled (returns 0)**:
-   - the recipe has a download source (`PKG_URLS`, or `PKG_AUTO_DOWNLOAD ON`) -> download and build
+   - the selected method has URLs (`PKG_PREBUILT_URLS` or `PKG_SOURCE_URLS`, or `PKG_AUTO_DOWNLOAD ON`) -> download
    - there is no download source (Vulkan, Qt, ...) -> fail and show how to set the path in JSON
 7. **Version check**: the selected install must satisfy the requested `[min, max]` range
 8. **Include hygiene**: every imported target of the package (and every target
@@ -337,7 +337,7 @@ Built-in recipes (downloaded and built from source unless noted):
 - dialogs, processes, dynamic loading: `portable-file-dialogs`, `nativefiledialog-extended`, `reproc`, `dylib`
 - header-only: `stb`, `cgltf`, `miniaudio`, `sol2`, `entt`, `cereal`, `portable-file-dialogs`, `cli11`, `doctest`, `tomlplusplus`, `catch2` (installed by the `headers` method)
 - with dependencies: `libssh2` (`openssl`), `curl` (`openssl`, `zlib`, `zstd`, `brotli`, `nghttp2`), `mpfr` (`gmp`), `mpc` (`mpfr`), `libpng` (`zlib`), `vorbis` (`ogg`), `openexr` (`imath`)
-- local only, no download source: `vulkan`, `qt6`, `opencv`, `cuda`, `opencl`, `sqlite3`, `bzip2`, `protobuf`, `librsvg`
+- local only, no download source: `vulkan`, `qt6`, `opencv`, `cuda`, `opencl`, `sqlite3`, `bzip2`, `protobuf` (plus local installs of `librsvg` on non-Windows)
 
 Package names are case-insensitive everywhere: `load_package(ICU 78 NONE)`,
 `link_packages(app PRIVATE icu)`, `set(PKG_DEPENDS "GMP")`, `package_dependencies(DEPCASE ...)`
@@ -364,28 +364,40 @@ swscale and the file protocol. Audio decoders, `libavfilter` and
 `libswresample` are disabled in that build and are not imported on Windows
 either. No audio support is linked.
 
-`librsvg` has no download source. Install it with the local package manager
-(MSYS2, vcpkg, Homebrew or the distribution) in a prefix that also contains
-its dependencies. Its imported target `librsvg::librsvg` carries the include
-and link requirements of `glib`/`gobject` (and `gio`), `cairo`,
-`gdk-pixbuf`, `pango`, `fontconfig`, `harfbuzz` and `freetype`; no separate
-`glib`, `cairo` or `gdk-pixbuf` packages are needed. The package also registers
-the runtime DLLs of that stack (including their common indirect dependencies).
-Only an install built with Pango/Fontconfig support can render SVG text;
-SVG rendering is static (no animation).
+On Windows, `librsvg` prefers the prebuilt GTK3 development bundle published by
+gvsbuild, which carries the headers, import libraries and DLLs of the complete
+SVG stack. The bundle is much larger than the SVG stack (it also contains GTK,
+GStreamer, C++ wrappers and PDB files); the recipe's
+`pkg_librsvg_normalize()` hook prunes the extracted tree to the SVG stack before
+installing it, so the cache contains only the required headers, import libraries
+and runtime DLLs. The default gvsbuild release is `2025.2.0` (librsvg 2.59.2);
+set `-DLIBRSVG_GVSBUILD_VERSION=<release>` to use another gvsbuild release.
+On other platforms, or when no prebuilt is available, install librsvg with the
+local package manager (MSYS2, vcpkg, Homebrew or the distribution) in a prefix
+that also contains its dependencies.
 
-On Windows keep the MSYS2 environment of the librsvg package and the active
-compiler the same (for example the MSYS2 UCRT64 toolchain for a UCRT64
-librsvg); mixing UCRT and MSVCRT runtimes can fail at runtime. If the current
-MSYS2 environment does not offer librsvg, use vcpkg or switch to the matching
-toolchain rather than mixing prefixes.
+Its imported target `librsvg::librsvg` carries the include and link requirements
+of `glib`/`gobject` (and `gio`), `cairo`, `gdk-pixbuf`, `pango`, `fontconfig`,
+`harfbuzz` and `freetype`; no separate `glib`, `cairo` or `gdk-pixbuf` packages
+are needed. The package also registers the runtime DLLs of that stack (including
+their common indirect dependencies). Only an install built with
+Pango/Fontconfig support can render SVG text; SVG rendering is static (no
+animation).
 
-On Windows, MSYS2 installs fontconfig's configuration as `etc/fonts`.
-`copy_package_dlls()` copies DLLs and `etc/fonts` next to the executable, which
-is where fontconfig looks when its DLL is deployed flat; a minimal `fonts.conf`
-that lists `WINDOWSFONTDIR` and `WINDOWSUSERFONTDIR` is generated when the
-prefix has no packaged configuration. This lets fontconfig find the Windows
-system fonts without requiring `FONTCONFIG_PATH` to point into MSYS2.
+For local Windows installs, keep the MSYS2 environment of the librsvg package
+and the active compiler the same (for example the MSYS2 UCRT64 toolchain for a
+UCRT64 librsvg); mixing UCRT and MSVCRT runtimes can fail at runtime. The gvsbuild
+prebuilt uses the Microsoft UCRT and C ABI; it links with MinGW, but the VC++
+runtime (`vcruntime140.dll` and `vcruntime140_1.dll`) must be available at run
+time (Windows 10 and newer provide the UCRT itself).
+
+On Windows, both the prebuilt and MSYS2 installations ship fontconfig's
+configuration as `etc/fonts`. `copy_package_dlls()` copies DLLs and `etc/fonts`
+next to the executable, which is where fontconfig looks when its DLL is deployed
+flat; a minimal `fonts.conf` that lists `WINDOWSFONTDIR` and
+`WINDOWSUSERFONTDIR` is generated when the prefix has no packaged
+configuration. This lets fontconfig find the Windows system fonts without
+requiring `FONTCONFIG_PATH` to point into MSYS2.
 
 `libssh2`, `curl`, `mpfr` and `mpc` are the reference for `PKG_DEPENDS`: loading
 them loads and declares their prerequisites first, and their build steps receive
@@ -443,7 +455,9 @@ Each package lives in `cmake/packages/<name>/package.cmake` and may declare:
 
 | Field | Description |
 | --- | --- |
-| `PKG_URLS` | Archive URLs tried in order (original URLs only; mirrors are added by the library) |
+| `PKG_PREBUILT_URLS` | Prebuilt archive URLs tried in order (original URLs only; mirrors are added by the library); preferred when set |
+| `PKG_SOURCE_URLS` | Source archive URLs tried in order; used by `source_build` and `headers` |
+| `PKG_URLS` | Legacy single URL list; still accepted and treated as source URLs when a build system is set, otherwise as prebuilt URLs |
 | `PKG_BUILD_SYSTEM` | `cmake`, `make`, `openssl` or `boost`; enables a source build |
 | `PKG_CONFIGURE_COMMAND` | Configure command for `PKG_BUILD_SYSTEM make` (a CMake list; run from the source directory, so it can use `${PKG_PREFIX}`) |
 | `PKG_MAKE_SHELL` | Bash used to run `make` / `make install` for makefiles that need POSIX tools (ICU); its `/usr/bin` and the compiler directory are added to `PATH` |
@@ -456,7 +470,7 @@ Each package lives in `cmake/packages/<name>/package.cmake` and may declare:
 | `PKG_SEARCH_ROOTS` | Extra roots scanned by auto-discovery (for example install locations under Program Files) |
 | `PKG_LOCATE_HEADER` | Characteristic header (relative path) used to validate a candidate root, or a `;` list of alternatives (for example `include/freetype/freetype.h;include/freetype2/freetype/freetype.h`); without it the package is not auto-discovered |
 | `PKG_LOCATE_GLOBS` | Library file globs used to validate a candidate root; at least one must match |
-| `PKG_AUTO_DOWNLOAD` | Overrides the default "can download" decision (which is based on `PKG_URLS`) |
+| `PKG_AUTO_DOWNLOAD` | Overrides the default "can download" decision (which is based on the URLs of the selected method) |
 | `PKG_VERSION` | Version provided by the recipe (used for cached/downloaded packages) |
 | `PKG_TARGETS` | Imported targets provided by the package, used by `link_packages()` |
 | `PKG_DEPENDS` | Packages loaded before this one (semicolon-separated names, no version range); resolved by the dependency graph |
@@ -469,6 +483,15 @@ A recipe can register runtime support directories with
 `register_package_runtime_dir(<source_dir> <destination>)`; `copy_package_dlls()`
 and `install_layout()` copy them next to the executable. `librsvg` uses this for
 fontconfig's `etc/fonts` on Windows.
+
+A recipe may also provide `pkg_<name>_normalize(<root>)`. It is called after the
+download/extraction step (for `prebuilt` and `headers` with the extracted archive
+root) or after `source_build` with the install prefix, before the package is
+marked ready. It may move, prune or rename files so that the result follows the
+canonical `include/`, `lib/` and `bin/` layout imported by
+`pkg_<name>_declare()`; this keeps the declaration independent of whether the
+package came from a prebuilt archive or a source build. `librsvg` uses it to prune
+the gvsbuild GTK3 bundle down to the SVG stack.
 
 A recipe should also set `PKG_VERSION` to the version it provides. Its
 `pkg_<name>_declare()` may set `PKG_RESOLVED_VERSION` in `PARENT_SCOPE` to the version
@@ -507,16 +530,20 @@ endfunction()
 Optional platform override: `cmake/packages/<name>/<platform>.cmake`, with platform being one of
 `windows-mingw`, `windows-msvc`, `windows-msys`, `darwin`, `linux`.
 
-Recipes without `PKG_URLS` and without `PKG_BUILD_SYSTEM` (such as the Vulkan SDK or Qt) cannot be downloaded: when the package is missing and the user cancels the picker, configuration fails with a message showing how to set the path.
+Recipes without download URLs and without a build system (such as the Vulkan SDK or Qt) cannot be downloaded: when the package is missing and the user cancels the picker, configuration fails with a message showing how to set the path.
 
 ### Download method selection
 
 When `load_package()` decides to download:
 
 1. An explicit `PKG_METHOD` from the recipe -> use it
-2. `PKG_BUILD_SYSTEM` set -> `source_build`
-3. `PKG_URLS` set -> `prebuilt`
-4. Otherwise -> fail and suggest a local path
+2. `PKG_PREBUILT_URLS` set -> `prebuilt`
+3. `PKG_BUILD_SYSTEM` set -> `source_build`
+4. A legacy `PKG_URLS` without a build system -> `prebuilt`
+5. Otherwise -> fail and suggest a local path
+
+`PKG_SOURCE_URLS` without `PKG_BUILD_SYSTEM` is not downloadable unless
+`PKG_METHOD headers` is set explicitly.
 
 ## Cache
 

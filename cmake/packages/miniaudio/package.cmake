@@ -8,7 +8,7 @@ set(PKG_TARGETS miniaudio::miniaudio)
 set(PKG_VERSION "")
 set(PKG_LOCATE_HEADER "include/miniaudio.h")
 set(PKG_HEADERS "miniaudio.h")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/mackron/miniaudio/archive/refs/heads/master.tar.gz")
 
 function(pkg_miniaudio_version root out)

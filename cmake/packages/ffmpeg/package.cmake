@@ -5,9 +5,9 @@
 # decoding/demuxing plus swscale, so audio decoding, libavfilter and
 # libswresample are deliberately not exposed as targets.
 #
-# Windows: uses the LGPL shared build from FFmpeg-Builds (headers, import
-# libraries and DLLs). Other platforms build from the official source tarball
-# with only the requested decoders/demuxers enabled.
+# Windows: prefers the LGPL shared build from FFmpeg-Builds (headers, import
+# libraries and DLLs). Other platforms fall back to the official source tarball
+# and build only the requested decoders/demuxers.
 
 set(PKG_DOWNLOAD_TIMEOUT 1800)
 set(PKG_VERSION "9.1")
@@ -28,51 +28,51 @@ if(WIN32)
     # FFmpeg-Builds publishes a stable "latest" URL for each release branch.
     # The archive contains both the MinGW import libraries (lib/*.dll.a) and
     # the MSVC import libraries (lib/*.lib).
-    set(PKG_URLS
+    set(PKG_PREBUILT_URLS
         "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.1-latest-${_ffmpeg_win_arch}-lgpl-shared-9.1.zip")
-else()
-    set(PKG_BUILD_SYSTEM make)
-    set(PKG_URLS "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz")
+endif()
 
-    # A native FFmpeg build is driven by its POSIX configure script. The
-    # compiler is passed explicitly because PATH need not contain the compiler
-    # selected for this CMake project.
-    _loader_find_bash(_FFMPEG_BASH _FFMPEG_BASH_KIND)
-    _loader_safe_compilers(_FFMPEG_CC _FFMPEG_CXX)
-    if(_FFMPEG_BASH AND _FFMPEG_CC)
-        set(_ffmpeg_configure
-            "--prefix=${PKG_PREFIX}"
-            "--enable-shared"
-            "--disable-static"
-            "--disable-programs"
-            "--disable-doc"
-            "--disable-autodetect"
-            "--disable-network"
-            "--disable-avdevice"
-            "--disable-avfilter"
-            "--disable-swresample"
-            "--disable-postproc"
-            "--disable-everything"
-            "--enable-avformat"
-            "--enable-avcodec"
-            "--enable-avutil"
-            "--enable-swscale"
-            "--enable-protocol=file"
-            "--enable-demuxer=mov,matroska,avi"
-            "--enable-decoder=h264,hevc,vp8,vp9,av1"
-            "--enable-parser=h264,hevc,vp8,vp9,av1"
-            "--disable-x86asm")
-        string(REPLACE ";" " " _ffmpeg_configure "${_ffmpeg_configure}")
-        set(PKG_CONFIGURE_COMMAND
-            "${CMAKE_COMMAND}" -E env
-            "CC=${_FFMPEG_CC}"
-            "CXX=${_FFMPEG_CXX}"
-            "${_FFMPEG_BASH}" -c
-            "exec ./configure ${_ffmpeg_configure}")
-    else()
-        # No POSIX shell or compiler: downloading the source would fail.
-        set(PKG_AUTO_DOWNLOAD OFF)
-    endif()
+set(PKG_SOURCE_URLS "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz")
+set(PKG_BUILD_SYSTEM make)
+
+# A native FFmpeg build is driven by its POSIX configure script. The
+# compiler is passed explicitly because PATH need not contain the compiler
+# selected for this CMake project.
+_loader_find_bash(_FFMPEG_BASH _FFMPEG_BASH_KIND)
+_loader_safe_compilers(_FFMPEG_CC _FFMPEG_CXX)
+if(_FFMPEG_BASH AND _FFMPEG_CC)
+    set(_ffmpeg_configure
+        "--prefix=${PKG_PREFIX}"
+        "--enable-shared"
+        "--disable-static"
+        "--disable-programs"
+        "--disable-doc"
+        "--disable-autodetect"
+        "--disable-network"
+        "--disable-avdevice"
+        "--disable-avfilter"
+        "--disable-swresample"
+        "--disable-postproc"
+        "--disable-everything"
+        "--enable-avformat"
+        "--enable-avcodec"
+        "--enable-avutil"
+        "--enable-swscale"
+        "--enable-protocol=file"
+        "--enable-demuxer=mov,matroska,avi"
+        "--enable-decoder=h264,hevc,vp8,vp9,av1"
+        "--enable-parser=h264,hevc,vp8,vp9,av1"
+        "--disable-x86asm")
+    string(REPLACE ";" " " _ffmpeg_configure "${_ffmpeg_configure}")
+    set(PKG_CONFIGURE_COMMAND
+        "${CMAKE_COMMAND}" -E env
+        "CC=${_FFMPEG_CC}"
+        "CXX=${_FFMPEG_CXX}"
+        "${_FFMPEG_BASH}" -c
+        "exec ./configure ${_ffmpeg_configure}")
+elseif(NOT PKG_PREBUILT_URLS)
+    # No POSIX shell or compiler and no prebuilt archive to fall back to.
+    set(PKG_AUTO_DOWNLOAD OFF)
 endif()
 
 function(pkg_ffmpeg_version root out)

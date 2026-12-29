@@ -11,7 +11,7 @@ set(PKG_CMAKE_ARGS
     -DBUILD_EXAMPLES=OFF
     -DBUILD_TESTING=OFF
     -DENABLE_EXTERNAL_LIBS=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/libsndfile/libsndfile/releases/download/1.2.2/libsndfile-1.2.2.tar.xz")
 
 function(pkg_libsndfile_declare)

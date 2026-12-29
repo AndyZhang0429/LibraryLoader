@@ -9,7 +9,7 @@ set(PKG_TARGETS basisu::transcoder)
 set(PKG_VERSION "")
 set(PKG_LOCATE_HEADER "include/basisu_transcoder.h")
 set(PKG_LOCATE_GLOBS "lib*/libbasisu_transcoder.*" "lib*/basisu_transcoder.lib")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/BinomialLLC/basis_universal/archive/refs/heads/master.tar.gz")
 
 function(pkg_basisu_declare)

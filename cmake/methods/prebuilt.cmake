@@ -2,7 +2,8 @@
 # directories -> register DLLs.
 #
 # Recipe fields:
-#   PKG_URLS            archive URLs tried in order
+#   PKG_PREBUILT_URLS   prebuilt archive URLs tried in order
+#                       (the legacy PKG_URLS is accepted as a fallback)
 #   PKG_COPY            copy map, defaults to "include;lib;bin", supports "src=dst"
 #   PKG_EXTRACT_PREFIX  root directory inside the archive (optional; by default a
 #                       single top-level directory is stripped automatically)
@@ -12,6 +13,10 @@
 function(pkg_prebuilt name)
     _loader_download(_archive)
     _loader_extract("${_archive}" _root)
+
+    # Package-specific normalization of the extracted tree before the generic
+    # copy map installs it (optional per-package hook).
+    _loader_normalize_package("${name}" "${_root}")
 
     message(STATUS "pkg_prebuilt(${name}): installing prebuilt files")
 

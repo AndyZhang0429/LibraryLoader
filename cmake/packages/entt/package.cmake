@@ -7,7 +7,7 @@ set(PKG_TARGETS entt::entt)
 set(PKG_VERSION "3.15.0")
 set(PKG_LOCATE_HEADER "include/entt/entt.hpp")
 set(PKG_HEADERS "src=include")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/skypjack/entt/archive/refs/tags/v3.15.0.tar.gz")
 
 function(pkg_entt_version root out)

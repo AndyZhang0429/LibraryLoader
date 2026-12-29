@@ -11,7 +11,7 @@ set(PKG_CMAKE_ARGS
     -DBROTLI_DISABLE_TESTS=ON
     -DBUILD_SHARED_LIBS=OFF)
 
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/google/brotli/archive/refs/tags/v1.1.0.tar.gz")
 
 function(pkg_brotli_declare)

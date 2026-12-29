@@ -6,7 +6,7 @@ set(PKG_BUILD_SYSTEM make)
 set(PKG_VERSION "1.3.5")
 set(PKG_LOCATE_HEADER "include/ogg/ogg.h")
 set(PKG_LOCATE_GLOBS "lib*/libogg.*" "lib*/ogg.lib")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/xiph/ogg/releases/download/v1.3.5/libogg-1.3.5.tar.gz"
     "https://downloads.xiph.org/releases/ogg/libogg-1.3.5.tar.gz")
 

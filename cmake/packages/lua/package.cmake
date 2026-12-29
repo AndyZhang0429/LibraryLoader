@@ -8,7 +8,7 @@ set(PKG_TARGETS lua::lua)
 set(PKG_VERSION "5.4.7")
 set(PKG_LOCATE_HEADER "include/lua.h")
 set(PKG_LOCATE_GLOBS "lib*/liblua.*" "lib*/lua.lib")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://www.lua.org/ftp/lua-5.4.7.tar.gz")
 
 function(pkg_lua_version root out)

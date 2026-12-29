@@ -8,7 +8,7 @@ set(PKG_TARGETS ufbx::ufbx)
 set(PKG_VERSION "0.18.0")
 set(PKG_LOCATE_HEADER "include/ufbx.h")
 set(PKG_LOCATE_GLOBS "lib*/libufbx.*" "lib*/ufbx.lib")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/ufbx/ufbx/archive/refs/tags/v0.18.0.tar.gz"
     "https://github.com/ufbx/ufbx/archive/refs/heads/master.tar.gz")
 

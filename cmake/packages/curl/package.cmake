@@ -50,7 +50,7 @@ if(_curl_openssl)
     list(APPEND PKG_CMAKE_ARGS "-DOPENSSL_ROOT_DIR=${_curl_openssl}")
 endif()
 
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/curl/curl/releases/download/curl-8_24_0/curl-8.24.0.tar.gz")
 
 # Version of an install root; used before the package is declared so that an

@@ -21,7 +21,7 @@ set(PKG_VERSION "79.1")
 set(PKG_LOCATE_HEADER "include/unicode/uvernum.h")
 set(PKG_LOCATE_GLOBS
     "lib*/libicuuc.*" "lib*/libsicuuc.*" "lib*/sicuuc.lib" "lib*/icuuc.lib")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/unicode-org/icu/releases/download/release-79.1/icu4c-79.1-sources.tgz")
 
 # runConfigureICU is a shell script; the platform name matches the ICU docs

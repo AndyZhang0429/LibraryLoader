@@ -14,7 +14,7 @@ set(PKG_LOCATE_GLOBS
     "lib*/libz.*" "lib*/libzlib.*"
     "lib*/zlib.lib" "lib*/zlibstatic.lib")
 
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz"
     "https://zlib.net/zlib-1.3.1.tar.gz")
 

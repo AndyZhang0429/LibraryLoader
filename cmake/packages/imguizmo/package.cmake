@@ -10,7 +10,7 @@ set(PKG_CMAKE_TEMPLATE "${CMAKE_CURRENT_LIST_DIR}/CMakeLists.in")
 set(PKG_TARGETS imguizmo::imguizmo)
 set(PKG_LOCATE_HEADER "include/ImGuizmo.h")
 set(PKG_LOCATE_GLOBS "lib*/libimguizmo.*" "lib*/imguizmo.lib")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/CedricGuillemet/ImGuizmo/archive/refs/heads/master.tar.gz")
 
 # The build needs the imgui headers, not just its imported target.

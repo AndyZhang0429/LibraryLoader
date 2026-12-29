@@ -11,7 +11,7 @@ set(PKG_CMAKE_ARGS
     -DBUILD_SHARED_LIBS=OFF
     -DREPROC++=ON
     -DREPROC_INSTALL_PKGCONFIG=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/DaanDeMeyer/reproc/archive/refs/tags/v14.2.7.tar.gz")
 
 function(pkg_reproc_declare)

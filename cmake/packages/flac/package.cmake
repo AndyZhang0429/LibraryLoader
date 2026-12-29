@@ -13,7 +13,7 @@ set(PKG_CMAKE_ARGS
     -DBUILD_TESTING=OFF
     -DBUILD_DOCS=OFF
     -DWITH_OGG=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/xiph/flac/releases/download/1.4.3/flac-1.4.3.tar.xz"
     "https://downloads.xiph.org/releases/flac/flac-1.4.3.tar.xz")
 

@@ -7,7 +7,7 @@ set(PKG_TARGETS Catch2::Catch2)
 set(PKG_VERSION "2.13.10")
 set(PKG_LOCATE_HEADER "include/catch2/catch.hpp")
 set(PKG_HEADERS "single_include/catch2=include/catch2")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/catchorg/Catch2/archive/refs/tags/v2.13.10.tar.gz")
 
 function(pkg_catch2_version root out)

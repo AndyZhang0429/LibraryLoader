@@ -21,7 +21,7 @@ if(_openexr_imath)
     list(APPEND PKG_CMAKE_ARGS "-DCMAKE_PREFIX_PATH=${_openexr_imath}")
 endif()
 
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/AcademySoftwareFoundation/openexr/archive/refs/tags/v3.3.2.tar.gz")
 
 function(pkg_openexr_version root out)

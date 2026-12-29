@@ -14,7 +14,7 @@ set(PKG_CMAKE_ARGS
     -DFLATBUFFERS_BUILD_SHAREDLIB=OFF
     -DFLATBUFFERS_BUILD_GRPCTEST=OFF
     -DFLATBUFFERS_INSTALL=ON)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/google/flatbuffers/archive/refs/tags/v24.3.25.tar.gz")
 
 function(pkg_flatbuffers_version root out)

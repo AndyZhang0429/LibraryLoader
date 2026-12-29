@@ -7,7 +7,7 @@ set(PKG_TARGETS sol2::sol2)
 set(PKG_VERSION "")
 set(PKG_LOCATE_HEADER "include/sol/sol.hpp")
 set(PKG_HEADERS "include=include")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/ThePhD/sol2/archive/refs/heads/develop.tar.gz")
 
 function(pkg_sol2_version root out)

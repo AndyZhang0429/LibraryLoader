@@ -14,7 +14,7 @@ set(PKG_CMAKE_ARGS
     -Dozz_build_samples=OFF
     -Dozz_build_howtos=OFF
     -Dozz_build_postfix=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/guillaumeblanc/ozz-animation/archive/refs/tags/v0.16.0.tar.gz")
 
 function(pkg_ozz_animation_declare)

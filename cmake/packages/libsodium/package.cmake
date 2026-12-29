@@ -7,7 +7,7 @@ set(PKG_BUILD_SYSTEM make)
 set(PKG_VERSION "1.0.20")
 set(PKG_LOCATE_HEADER "include/sodium.h")
 set(PKG_LOCATE_GLOBS "lib*/libsodium.*" "lib*/sodium.lib")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/jedisct1/libsodium/releases/download/1.0.20-RELEASE/libsodium-1.0.20.tar.gz"
     "https://download.libsodium.org/libsodium/releases/libsodium-1.0.20.tar.gz")
 

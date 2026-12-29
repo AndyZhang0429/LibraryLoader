@@ -11,7 +11,7 @@ set(PKG_CMAKE_ARGS
     -DTBB_TEST=OFF
     -DTBB_EXAMPLES=OFF
     -DTBB_STRICT=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/uxlfoundation/oneTBB/archive/refs/tags/v2021.13.0.tar.gz")
 
 function(pkg_tbb_version root out)

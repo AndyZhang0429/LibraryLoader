@@ -10,7 +10,7 @@ set(PKG_CMAKE_ARGS
     -DLIBUV_BUILD_TESTS=OFF
     -DLIBUV_BUILD_BENCH=OFF
     -DBUILD_SHARED_LIBS=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/libuv/libuv/archive/refs/tags/v1.53.0.tar.gz")
 
 # Version of an install root; used before the package is declared so that an

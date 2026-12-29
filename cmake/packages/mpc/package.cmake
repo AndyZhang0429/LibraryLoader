@@ -7,7 +7,7 @@ set(PKG_BUILD_SYSTEM make)
 set(PKG_VERSION "1.3.1")
 set(PKG_LOCATE_HEADER "include/mpc.h")
 set(PKG_LOCATE_GLOBS "lib*/libmpc.*" "lib*/mpc.lib")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://ftp.gnu.org/gnu/mpc/mpc-1.3.1.tar.gz"
     "https://www.multiprecision.org/downloads/mpc-1.3.1.tar.gz")
 

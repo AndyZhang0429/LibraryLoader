@@ -11,7 +11,7 @@ set(PKG_CMAKE_ARGS
     -DSIMDJSON_BUILD_STATIC=ON
     -DSIMDJSON_BUILD_SHARED=OFF
     -DBUILD_SHARED_LIBS=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/simdjson/simdjson/releases/download/v3.10.1/simdjson-3.10.1.tar.gz")
 
 function(pkg_simdjson_version root out)

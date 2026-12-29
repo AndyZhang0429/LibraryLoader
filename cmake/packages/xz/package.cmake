@@ -6,7 +6,7 @@ set(PKG_BUILD_SYSTEM make)
 set(PKG_VERSION "5.6.3")
 set(PKG_LOCATE_HEADER "include/lzma.h")
 set(PKG_LOCATE_GLOBS "lib*/liblzma.*" "lib*/lzma.lib")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/tukaani-project/xz/releases/download/v5.6.3/xz-5.6.3.tar.gz"
     "https://tukaani.org/xz/xz-5.6.3.tar.gz")
 

@@ -22,7 +22,7 @@ if(_libssh2_openssl_prefix)
     list(APPEND PKG_CMAKE_ARGS "-DOPENSSL_ROOT_DIR=${_libssh2_openssl_prefix}")
 endif()
 
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/libssh2/libssh2/releases/download/libssh2-1.11.1/libssh2-1.11.1.tar.gz")
 
 # Version of an install root; used before the package is declared so that an

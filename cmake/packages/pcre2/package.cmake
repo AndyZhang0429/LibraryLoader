@@ -15,7 +15,7 @@ set(PKG_CMAKE_ARGS
     -DPCRE2_BUILD_TESTS=OFF
     -DPCRE2_BUILD_PCRE2GREP=OFF
     -DBUILD_SHARED_LIBS=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.49/pcre2-10.49.tar.gz")
 
 # Version of an install root; used before the package is declared so that an

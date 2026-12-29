@@ -10,7 +10,7 @@ set(PKG_CMAKE_ARGS
     -DSDL_SHARED=OFF
     -DSDL_STATIC=ON
     -DSDL_TEST=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/libsdl-org/SDL/releases/download/release-2.30.9/SDL2-2.30.9.tar.gz")
 
 function(pkg_sdl2_version root out)

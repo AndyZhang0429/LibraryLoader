@@ -9,7 +9,7 @@ set(PKG_TARGETS portable-file-dialogs::portable-file-dialogs)
 set(PKG_VERSION "0.1.0")
 set(PKG_LOCATE_HEADER "include/portable-file-dialogs.h")
 set(PKG_HEADERS "portable-file-dialogs.h")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/samhocevar/portable-file-dialogs/archive/refs/tags/0.1.0.tar.gz")
 
 function(pkg_portable_file_dialogs_declare)

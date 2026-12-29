@@ -13,7 +13,7 @@ set(PKG_CMAKE_ARGS
     -DSPDLOG_BUILD_SHARED=OFF
     -DSPDLOG_FMT_EXTERNAL=OFF
     -DBUILD_SHARED_LIBS=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/gabime/spdlog/archive/refs/tags/v1.17.0.tar.gz")
 
 # Version of an install root; used before the package is declared so that an

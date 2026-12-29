@@ -24,7 +24,7 @@ set(PKG_CMAKE_ARGS
     -DLZ4_BUILD_CLI=OFF
     -DLZ4_BUILD_LEGACY_LZ4C=OFF
     -DBUILD_SHARED_LIBS=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/lz4/lz4/archive/refs/tags/v${LZ4_SOURCE_VERSION}.tar.gz")
 
 # Version of an install root; used before the package is declared so that an

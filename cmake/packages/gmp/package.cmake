@@ -10,7 +10,7 @@ set(PKG_BUILD_SYSTEM make)
 set(PKG_VERSION "6.3.0")
 set(PKG_LOCATE_HEADER "include/gmp.h")
 set(PKG_LOCATE_GLOBS "lib*/libgmp.*" "lib*/gmp.lib")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://gmplib.org/download/gmp/gmp-6.3.0.tar.xz"
     "https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz")
 

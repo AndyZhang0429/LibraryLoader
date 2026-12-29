@@ -13,7 +13,7 @@ set(PKG_CMAKE_ARGS
     -DFT_DISABLE_HARFBUZZ=TRUE
     -DFT_DISABLE_BROTLI=TRUE
     -DBUILD_SHARED_LIBS=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://download.savannah.gnu.org/releases/freetype/freetype-2.13.3.tar.xz"
     "https://github.com/freetype/freetype/archive/refs/tags/VER-2-13-3.tar.gz")
 

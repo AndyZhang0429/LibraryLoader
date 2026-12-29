@@ -6,7 +6,7 @@ set(PKG_TARGETS doctest::doctest)
 set(PKG_VERSION "2.4.11")
 set(PKG_LOCATE_HEADER "include/doctest/doctest.h")
 set(PKG_HEADERS "doctest=include/doctest")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/doctest/doctest/archive/refs/tags/v2.4.11.tar.gz")
 
 function(pkg_doctest_version root out)

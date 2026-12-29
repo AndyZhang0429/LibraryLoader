@@ -10,7 +10,7 @@ set(PKG_CMAKE_ARGS
     -DBUILD_SHARED_LIBS=OFF
     -DOPUS_BUILD_PROGRAMS=OFF
     -DOPUS_BUILD_TESTING=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/xiph/opus/releases/download/v1.5.2/opus-1.5.2.tar.gz")
 
 function(pkg_opus_declare)

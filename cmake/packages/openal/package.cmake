@@ -15,7 +15,7 @@ set(PKG_CMAKE_ARGS
     -DALSOFT_TESTS=OFF
     -DALSOFT_INSTALL=ON
     -DBUILD_SHARED_LIBS=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/kcat/openal-soft/archive/refs/tags/1.24.0.tar.gz")
 
 function(pkg_openal_declare)

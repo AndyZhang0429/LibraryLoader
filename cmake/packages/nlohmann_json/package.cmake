@@ -9,7 +9,7 @@ set(PKG_LOCATE_HEADER "include/nlohmann/json.hpp")
 set(PKG_CMAKE_ARGS
     -DJSON_BuildTests=OFF
     -DJSON_Install=ON)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/nlohmann/json/archive/refs/tags/v3.12.0.tar.gz")
 
 # The version macros moved from json.hpp to detail/abi_macros.hpp in 3.11.

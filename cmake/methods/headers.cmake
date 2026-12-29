@@ -10,6 +10,9 @@ function(pkg_headers name)
     _loader_download(_archive)
     _loader_extract("${_archive}" _root)
 
+    # Package-specific normalization of the extracted tree (optional hook).
+    _loader_normalize_package("${name}" "${_root}")
+
     if(NOT PKG_HEADERS)
         message(FATAL_ERROR "pkg_headers(${name}): PKG_HEADERS is empty")
     endif()

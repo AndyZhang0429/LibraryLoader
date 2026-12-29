@@ -7,7 +7,7 @@ set(PKG_TARGETS CLI11::CLI11)
 set(PKG_VERSION "2.4.2")
 set(PKG_LOCATE_HEADER "include/CLI/CLI.hpp")
 set(PKG_HEADERS "include=include")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/CLIUtils/CLI11/archive/refs/tags/v2.4.2.tar.gz")
 
 function(pkg_cli11_version root out)

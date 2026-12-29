@@ -14,7 +14,7 @@ set(PKG_CMAKE_ARGS
     -DWITH_TESTS=OFF
     -DWITH_JAVA=OFF
     -DWITH_12BIT=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.0.4/libjpeg-turbo-3.0.4.tar.gz")
 
 function(pkg_libjpeg_turbo_version root out)

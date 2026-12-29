@@ -7,7 +7,7 @@ set(PKG_TARGETS cereal::cereal)
 set(PKG_VERSION "1.3.2")
 set(PKG_LOCATE_HEADER "include/cereal/cereal.hpp")
 set(PKG_HEADERS "include=include")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/USCiLab/cereal/archive/refs/tags/v1.3.2.tar.gz")
 
 function(pkg_cereal_version root out)

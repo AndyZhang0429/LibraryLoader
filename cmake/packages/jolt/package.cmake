@@ -13,7 +13,7 @@ set(PKG_CMAKE_ARGS
     -DTARGET_UNIT_TESTS=OFF
     -DTARGET_PERFORMANCE_TEST=OFF
     -DINTERPROCEDURAL_OPTIMIZATION=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/jrouwe/JoltPhysics/archive/refs/tags/v5.2.0.tar.gz")
 
 function(pkg_jolt_declare)

@@ -507,6 +507,9 @@ function(pkg_source_build name)
             "pkg_source_build(${name}): unknown PKG_BUILD_SYSTEM '${PKG_BUILD_SYSTEM}'")
     endif()
 
+    # Package-specific layout normalization (optional per-package hook).
+    _loader_normalize_package("${name}" "${PKG_PREFIX}")
+
     register_package_dlls("${PKG_PREFIX}/bin/*.dll")
     file(TOUCH "${PKG_PREFIX}/.ready")
     message(STATUS "pkg_source_build(${name}): package ready at ${PKG_PREFIX}")

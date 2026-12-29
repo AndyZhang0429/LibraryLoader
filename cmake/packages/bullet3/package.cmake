@@ -16,7 +16,7 @@ set(PKG_CMAKE_ARGS
     -DBUILD_CLSOCKET=OFF
     -DBUILD_ENET=OFF
     -DINSTALL_LIBS=ON)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/bulletphysics/bullet3/archive/refs/tags/3.25.tar.gz")
 
 function(pkg_bullet3_declare)

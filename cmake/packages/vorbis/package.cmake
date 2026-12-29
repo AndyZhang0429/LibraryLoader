@@ -7,7 +7,7 @@ set(PKG_BUILD_SYSTEM make)
 set(PKG_VERSION "1.3.7")
 set(PKG_LOCATE_HEADER "include/vorbis/vorbisfile.h")
 set(PKG_LOCATE_GLOBS "lib*/libvorbis.*" "lib*/vorbis.lib")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/xiph/vorbis/releases/download/v1.3.7/libvorbis-1.3.7.tar.gz"
     "https://downloads.xiph.org/releases/vorbis/libvorbis-1.3.7.tar.gz")
 

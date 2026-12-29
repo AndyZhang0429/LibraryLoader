@@ -21,7 +21,7 @@ set(PKG_CMAKE_ARGS
     -DENABLE_DEBUG=OFF
     -DENABLE_WERROR=OFF)
 
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/nghttp2/nghttp2/releases/download/v1.64.0/nghttp2-1.64.0.tar.gz")
 
 function(pkg_nghttp2_declare)

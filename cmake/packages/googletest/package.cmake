@@ -10,7 +10,7 @@ set(PKG_CMAKE_ARGS
     -DBUILD_SHARED_LIBS=OFF
     -DBUILD_GMOCK=ON
     -DINSTALL_GTEST=ON)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/google/googletest/archive/refs/tags/v1.15.2.tar.gz")
 
 function(pkg_googletest_declare)

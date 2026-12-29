@@ -16,7 +16,7 @@ set(PKG_CMAKE_ARGS
     -DZSTD_LEGACY_SUPPORT=OFF
     -DZSTD_MULTITHREAD_SUPPORT=OFF)
 
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/facebook/zstd/releases/download/v1.5.6/zstd-1.5.6.tar.gz")
 
 # Version of an install root; used before the package is declared so that an

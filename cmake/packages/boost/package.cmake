@@ -26,7 +26,7 @@ set(PKG_SEARCH_ROOTS
     "C:/Boost")
 set(PKG_LOCATE_HEADER "include/boost/version.hpp")
 
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/boostorg/boost/releases/download/boost-1.86.0/boost-1.86.0-b2-nodocs.tar.xz"
     "https://archives.boost.io/release/1.86.0/source/boost_1_86_0.zip")
 

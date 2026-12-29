@@ -15,7 +15,7 @@ set(PKG_CMAKE_ARGS
     -DHB_HAVE_ICU=OFF
     -DHB_HAVE_CAIRO=OFF
     -DBUILD_SHARED_LIBS=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/harfbuzz/harfbuzz/releases/download/10.1.0/harfbuzz-10.1.0.tar.xz")
 
 function(pkg_harfbuzz_version root out)

@@ -10,7 +10,7 @@ set(PKG_TARGETS stb::stb)
 set(PKG_VERSION "")
 set(PKG_LOCATE_HEADER "include/stb/stb_image.h")
 set(PKG_HEADERS "*.h=include/stb" "*.c=include/stb")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/nothings/stb/archive/refs/heads/master.tar.gz")
 
 function(pkg_stb_version root out)

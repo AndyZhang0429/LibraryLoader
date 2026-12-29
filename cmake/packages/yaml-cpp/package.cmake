@@ -12,7 +12,7 @@ set(PKG_CMAKE_ARGS
     -DYAML_CPP_BUILD_CONTRIB=OFF
     -DYAML_BUILD_SHARED_LIBS=OFF
     -DBUILD_SHARED_LIBS=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/jbeder/yaml-cpp/archive/refs/tags/0.8.0.tar.gz")
 
 function(pkg_yaml_cpp_declare)

@@ -12,7 +12,7 @@ set(PKG_CMAKE_ARGS
     -DUSE_SHARED_MBEDTLS_LIBRARY=OFF
     -DUSE_STATIC_MBEDTLS_LIBRARY=ON
     -DMBEDTLS_FATAL_WARNINGS=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.2/mbedtls-3.6.2.tar.bz2")
 
 function(pkg_mbedtls_version root out)

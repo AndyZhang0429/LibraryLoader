@@ -7,7 +7,7 @@ set(PKG_TARGETS tomlplusplus::tomlplusplus)
 set(PKG_VERSION "3.4.0")
 set(PKG_LOCATE_HEADER "include/toml++/toml.hpp")
 set(PKG_HEADERS "include=include")
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://github.com/marzer/tomlplusplus/archive/refs/tags/v3.4.0.tar.gz")
 
 function(_pkg_tomlpp_version_from_include include_dir out)

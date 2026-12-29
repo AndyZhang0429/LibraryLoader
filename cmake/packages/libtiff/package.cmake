@@ -12,7 +12,7 @@ set(PKG_CMAKE_ARGS
     -Dtiff-tests=OFF
     -Dtiff-contrib=OFF
     -Dtiff-docs=OFF)
-set(PKG_URLS
+set(PKG_SOURCE_URLS
     "https://download.osgeo.org/libtiff/tiff-4.7.0.tar.gz"
     "https://gitlab.com/libtiff/libtiff/-/archive/v4.7.0/libtiff-v4.7.0.tar.gz")
 
